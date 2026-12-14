@@ -4,13 +4,13 @@ import * as ort from 'onnxruntime-web/wasm';
 
 type Config = { audio: { sample_rate: number }; espeak: { voice: string }; num_speakers?: number; inference: { noise_scale: number; length_scale: number; noise_w: number } };
 type Msg =
-  | { type: 'load'; voice: string; modelUrl: string; configUrl: string; base: string; sid?: number }
-  | { type: 'synth'; id: number; text: string; speed: number };
+  | { type: 'load'; voice: string; modelUrl: string; configUrl: string; base: string; sid?: number; keep?: number }
+  | { type: 'unload'; voice: string }
+  | { type: 'synth'; id: number; voice: string; text: string; speed: number };
 
-let session: ort.InferenceSession | null = null;
-let config: Config | null = null;
-let loadedVoice = '';
-let speaker = 0;   // which speaker, for voice files that hold several
+// Loaded voices, most recently used last. speaker: which speaker, for voice files that hold several.
+type Loaded = { session: ort.InferenceSession; config: Config; speaker: number };
+const voices = new Map<string, Loaded>();
 let base = '';   // absolute URL of the app's folder, sent by the page
 let createPhonemize: ((m: object) => Promise<{ callMain: (args: string[]) => void }>) | null = null;
 
@@ -24,19 +24,26 @@ async function fromCache(url: string) {
 }
 
 async function load(msg: Extract<Msg, { type: 'load' }>) {
-  if (loadedVoice === msg.voice && session) return post({ type: 'loaded', voice: msg.voice });
+  if (voices.has(msg.voice)) return post({ type: 'loaded', voice: msg.voice });
   base = msg.base;
   ort.env.wasm.wasmPaths = new URL('ort/', base).href;
   ort.env.wasm.numThreads = 1;
-  config = await (await fromCache(msg.configUrl)).json();
+  const config: Config = await (await fromCache(msg.configUrl)).json();
   const model = await (await fromCache(msg.modelUrl)).arrayBuffer();
-  session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
-  loadedVoice = msg.voice;
-  speaker = msg.sid ?? 0;
+  const session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
+  voices.set(msg.voice, { session, config, speaker: msg.sid ?? 0 });
+  while (voices.size > (msg.keep ?? 1)) unload(voices.keys().next().value!);
   post({ type: 'loaded', voice: msg.voice });
 }
 
-async function phonemize(text: string): Promise<number[]> {
+function unload(voice: string) {
+  const v = voices.get(voice);
+  if (!v) return;
+  voices.delete(voice);
+  v.session.release().catch(() => undefined);
+}
+
+async function phonemize(text: string, espeakVoice: string): Promise<number[]> {
   if (!createPhonemize) {
     // piper_phonemize.js is a classic script that defines createPiperPhonemize
     const code = await (await fetch(new URL('piper/piper_phonemize.js', base))).text();
@@ -47,14 +54,17 @@ async function phonemize(text: string): Promise<number[]> {
       print: (line: string) => { try { resolve(JSON.parse(line).phoneme_ids); } catch (e) { reject(e); } },
       printErr: (line: string) => reject(new Error(line)),
       locateFile: (f: string) => new URL(`piper/${f}`, base).href,
-    }).then(m => m.callMain(['-l', config!.espeak.voice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']))
+    }).then(m => m.callMain(['-l', espeakVoice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']))
       .catch(reject);
   });
 }
 
 async function synth(msg: Extract<Msg, { type: 'synth' }>) {
-  if (!session || !config) throw new Error('Voice not loaded');
-  const ids = await phonemize(msg.text);
+  const v = voices.get(msg.voice);
+  if (!v) throw new Error('Voice not loaded');
+  voices.delete(msg.voice); voices.set(msg.voice, v);   // most recently used
+  const { session, config, speaker } = v;
+  const ids = await phonemize(msg.text, config.espeak.voice);
   const { noise_scale, length_scale, noise_w } = config.inference;
   const feeds: Record<string, ort.Tensor> = {
     input: new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
@@ -71,8 +81,9 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
   const msg = e.data;
   try {
     if (msg.type === 'load') await load(msg);
+    else if (msg.type === 'unload') unload(msg.voice);
     else await synth(msg);
   } catch (err) {
-    post({ type: 'error', id: 'id' in msg ? msg.id : -1, message: (err as Error).message });
+    post({ type: 'error', id: 'id' in msg ? msg.id : -1, voice: 'voice' in msg ? msg.voice : '', message: (err as Error).message });
   }
 };

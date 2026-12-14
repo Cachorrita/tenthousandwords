@@ -51,7 +51,7 @@ export function placementView(root: HTMLElement, done: () => void) {
     const no = () => record(w, false);
     mount(root, h('div', { class: 'card' },
       progress,
-      h('div', { class: 'word big' }, h('span', {}, w.w), h('button', { class: 'icon', onclick: () => speak(w.w) }, '🔊')),
+      h('div', { class: 'word big' }, h('span', {}, w.w), h('button', { class: 'icon', onclick: () => speak(w.w, false, w) }, '🔊')),
       h('p', { class: 'muted center' }, 'Do you know this word?'),
       h('div', { class: 'actions two' },
         h('button', { class: 'btn again', onclick: no }, 'Don’t know · 1'),

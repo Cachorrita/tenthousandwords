@@ -1,6 +1,6 @@
 // Voice picker: download neural voices from Mexico, Spain or Argentina, choose one, or use a system voice.
 import { saveSettings, settings } from '../db';
-import { NEURAL, currentEngine, deleteVoice, downloadVoice, isDownloaded, spanishVoices, speak, warmUp, type NeuralId, type VoiceRegion } from '../speech';
+import { NEURAL, currentEngine, deleteVoice, downloadVoice, isDownloaded, spanishVoices, speak, speakAs, warmUp, type NeuralId, type VoiceRegion } from '../speech';
 import { h } from '../ui';
 
 // A test sentence in each region's own style
@@ -53,17 +53,25 @@ export function voicePicker(onChange?: () => void) {
           if (!settings.voiceURI.startsWith('piper:') || !(await isDownloaded(settings.voiceURI.slice(6) as NeuralId))) await saveSettings({ voiceURI: key });
           status.textContent = 'Loading voice…';
           await warmUp();
-          await speak(SAMPLE);
+          await speakAs(v.id, SAMPLE);   // hear the voice that was just downloaded
         } catch (e) {
           status.textContent = `Download failed: ${(e as Error).message}. Check your internet connection and try again.`;
           btn.disabled = false; return;
         }
         await render(); onChange?.();
       };
-      const use = async () => { await saveSettings({ voiceURI: key }); await warmUp(); await render(); speak(SAMPLE); onChange?.(); };
+      const use = async () => { await saveSettings({ voiceURI: key }); await warmUp(); await render(); speakAs(v.id, SAMPLE); onChange?.(); };
+      const mixed = settings.mixVoices.includes(v.id);
+      const setMix = async (on: boolean) => {
+        const others = settings.mixVoices.filter(id => id !== v.id);
+        await saveSettings({ mixVoices: on ? [...others, v.id] : others });
+        render();
+        warmUp();
+      };
       const remove = async () => {
         if (!confirm(`Delete the ${v.name} voice from this browser? You can download it again later (${v.mb} MB).`)) return;
-        await deleteVoice(v.id as NeuralId); if (settings.voiceURI === key) await saveSettings({ voiceURI: '' });
+        await deleteVoice(v.id as NeuralId);
+        await saveSettings({ mixVoices: settings.mixVoices.filter(id => id !== v.id), ...(settings.voiceURI === key ? { voiceURI: '' } : {}) });
         await render(); onChange?.();
       };
       const active = activeKey === key;
@@ -72,10 +80,13 @@ export function voicePicker(onChange?: () => void) {
         h('div', { class: 'voice-info' },
           h('strong', {}, `${region.flag} ${v.name}`, active ? h('span', { class: 'chip mx' }, 'In use') : null),
           h('div', { class: 'small muted' }, v.desc),
+          have ? h('label', { class: 'mix-check small', title: 'Each card is read by a random voice from the ones ticked here' },
+            h('input', { type: 'checkbox', checked: mixed, onchange: (e: Event) => setMix((e.target as HTMLInputElement).checked) }),
+            ' 🔀 Mix this voice into my cards') : null,
           status, bar),
         h('div', { class: 'voice-actions' },
           have
-            ? [!active ? h('button', { class: 'btn', onclick: use }, 'Use this voice') : h('button', { class: 'btn', onclick: () => speak(SAMPLE) }, '🔊 Test'),
+            ? [!active ? h('button', { class: 'btn', onclick: use }, 'Use this voice') : h('button', { class: 'btn', onclick: () => speakAs(v.id, SAMPLE) }, '🔊 Test'),
                h('button', { class: 'link small danger', onclick: remove }, 'Delete')]
             : dlBtn)));
     }
@@ -92,6 +103,11 @@ export function voicePicker(onChange?: () => void) {
           active ? h('button', { class: 'btn', onclick: () => speak(sampleFor('')) }, '🔊 Test')
             : h('button', { class: 'btn', onclick: async () => { await saveSettings({ voiceURI: v.voiceURI }); await render(); speak(sampleFor('')); onChange?.(); } }, 'Use this voice'))));
     }
+
+    const mixCount = settings.mixVoices.length;
+    if (mixCount) rows.push(h('p', { class: 'small muted' }, mixCount === 1
+      ? '🔀 Only one voice is ticked for the mix. Tick another to have them take turns.'
+      : `🔀 ${mixCount} voices take turns: each card is read by one of them at random.`));
 
     box.replaceChildren(...rows,
       engine.kind === 'none' ? h('p', { class: 'small warn-text' }, 'No Spanish voice yet, so audio is off. Download one of the voices above.') : h('span'));

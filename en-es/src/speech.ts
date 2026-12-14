@@ -1,5 +1,5 @@
 // Speech: neural voices from Mexico, Spain and Argentina (Piper, run in a worker), with the system's voices as a fallback.
-import { settings } from './db';
+import { settings, type Word } from './db';
 
 // ---------------- neural voices ----------------
 // repo: the Hugging Face mirror to download from (the Mexican voices keep their original address, so voices
@@ -53,12 +53,11 @@ export async function downloadVoice(id: NeuralId, onProgress: (loaded: number, t
 export async function deleteVoice(id: NeuralId) {
   const c = await caches.open(CACHE), u = urls(id);
   await c.delete(u.model); await c.delete(u.config);
-  if (loadedVoice === id) loadedVoice = '';
+  const i = loadedVoices.indexOf(id); if (i >= 0) loadedVoices.splice(i, 1);
+  worker?.postMessage({ type: 'unload', voice: id });
 }
 
 let worker: Worker | null = null;
-let loadedVoice = '';
-let loading: Promise<void> | null = null;
 let nextId = 1;
 const pending = new Map<number, { resolve: (a: Clip) => void; reject: (e: Error) => void }>();
 type Clip = { samples: Float32Array; sampleRate: number };
@@ -74,20 +73,30 @@ function getWorker() {
   return worker;
 }
 
+// The worker keeps a few voices in memory at once, so mixing voices doesn't reload a model on every card.
+const KEEP = 3;
+const loadedVoices: NeuralId[] = [];   // most recently used last
+const loadingVoices = new Map<NeuralId, Promise<void>>();
 function loadNeural(id: NeuralId) {
-  if (loadedVoice === id) return Promise.resolve();
-  if (loading) return loading;
+  if (loadedVoices.includes(id)) { loadedVoices.splice(loadedVoices.indexOf(id), 1); loadedVoices.push(id); return Promise.resolve(); }
+  const busyLoad = loadingVoices.get(id);
+  if (busyLoad) return busyLoad;
   const w = getWorker(), u = urls(id);
-  loading = new Promise<void>((resolve, reject) => {
+  const p = new Promise<void>((resolve, reject) => {
     const onMsg = (e: MessageEvent) => {
-      if (e.data.type === 'loaded' && e.data.voice === id) { w.removeEventListener('message', onMsg); loadedVoice = id; resolve(); }
-      else if (e.data.type === 'error' && e.data.id === -1) { w.removeEventListener('message', onMsg); reject(new Error(e.data.message)); }
+      if (e.data.type === 'loaded' && e.data.voice === id) {
+        w.removeEventListener('message', onMsg);
+        loadedVoices.push(id);
+        while (loadedVoices.length > KEEP) loadedVoices.shift();
+        resolve();
+      } else if (e.data.type === 'error' && e.data.id === -1 && e.data.voice === id) { w.removeEventListener('message', onMsg); reject(new Error(e.data.message)); }
     };
     w.addEventListener('message', onMsg);
     const sid = (NEURAL.find(n => n.id === id) as { sid?: number }).sid ?? 0;
-    w.postMessage({ type: 'load', voice: id, modelUrl: u.model, configUrl: u.config, sid, base: new URL(import.meta.env.BASE_URL, location.href).href });
-  }).finally(() => { loading = null; });
-  return loading;
+    w.postMessage({ type: 'load', voice: id, modelUrl: u.model, configUrl: u.config, sid, keep: KEEP, base: new URL(import.meta.env.BASE_URL, location.href).href });
+  }).finally(() => loadingVoices.delete(id));
+  loadingVoices.set(id, p);
+  return p;
 }
 
 // One request at a time. A word you're waiting to hear jumps ahead of background prefetches.
@@ -109,7 +118,7 @@ async function pump() {
     job.resolve(await new Promise<Clip>((resolve, reject) => {
       const reqId = nextId++;
       pending.set(reqId, { resolve, reject });
-      getWorker().postMessage({ type: 'synth', id: reqId, text: job.text, speed: job.speed });
+      getWorker().postMessage({ type: 'synth', id: reqId, voice: job.id, text: job.text, speed: job.speed });
     }));
   } catch (e) { job.reject(e as Error); }
   busy = false;
@@ -192,9 +201,50 @@ export async function currentEngine(): Promise<Engine> {
   return { kind: 'none' };
 }
 
-export async function speak(text: string, slow = false) {
+// ---------------- a voice for each card ----------------
+/** Which downloaded voice reads this word: its own region's voice (if that setting is on), else one of the
+ *  voices picked for the mix, else the main voice. The choice sticks for the whole card. */
+const REGION_OF: Record<string, VoiceRegion> = { MX: 'MX', ES: 'ES', AR: 'AR' };
+type VoiceWord = Pick<Word, 'r' | 'd'>;
+let picked: { r: number; id: NeuralId } | null = null;
+// with three or more voices, never the same one twice in a row
+const randomOf = (ids: NeuralId[], avoid?: NeuralId) => {
+  const pool = ids.length > 2 && avoid ? ids.filter(i => i !== avoid) : ids;
+  return pool[Math.floor(Math.random() * pool.length)];
+};
+export async function engineFor(word?: VoiceWord): Promise<Engine> {
+  const main = await currentEngine();
+  if (!word) return main;
+  const have = await downloadedVoices();
+  if (picked?.r === word.r && have.includes(picked.id)) return { kind: 'neural', id: picked.id };
+  const mix = settings.mixVoices.filter(id => have.includes(id as NeuralId)) as NeuralId[];
+  const mainId = main.kind === 'neural' ? main.id : undefined;
+  let choice: NeuralId | undefined;
+  const region = settings.regionVoices ? REGION_OF[word.d] : undefined;
+  if (region) {
+    const own = have.filter(id => NEURAL.find(n => n.id === id)!.region === region);
+    const ownMix = own.filter(id => mix.includes(id));
+    if (ownMix.length) choice = randomOf(ownMix, picked?.id);
+    else if (mainId && own.includes(mainId)) choice = mainId;
+    else if (own.length) choice = own[0];
+  }
+  if (!choice && mix.length) choice = randomOf(mix, picked?.id);
+  if (!choice) return main;
+  picked = { r: word.r, id: choice };
+  return { kind: 'neural', id: choice };
+}
+
+/** Say something. Pass the word so it's read by that card's voice (mixing and region voices). */
+export async function speak(text: string, slow = false, word?: VoiceWord) {
+  return speakWith(await engineFor(word), text, slow);
+}
+/** Say something with one particular downloaded voice (the Test buttons). */
+export async function speakAs(id: NeuralId, text: string) {
+  return speakWith({ kind: 'neural', id }, text, false);
+}
+
+async function speakWith(engine: Engine, text: string, slow: boolean) {
   const token = ++playToken;
-  const engine = await currentEngine();
   const speed = slow ? settings.rate * 0.65 : settings.rate;
   if (engine.kind === 'neural') {
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -210,14 +260,18 @@ export async function speak(text: string, slow = false) {
 }
 
 /** Get audio ready ahead of time (e.g. the example sentences on a card) so it plays instantly. */
-export async function prefetch(texts: string[]) {
-  const engine = await currentEngine();
+export async function prefetch(texts: string[], word?: VoiceWord) {
+  const engine = await engineFor(word);
   if (engine.kind !== 'neural') return;
   for (const t of texts) synth(engine.id, t, settings.rate, false).catch(() => undefined);
 }
 
-/** Load the voice model in the background so the first word doesn't wait. */
+/** Load the main voice in the background so the first word doesn't wait, then the mixed-in voices. */
 export async function warmUp() {
   const engine = await currentEngine();
-  if (engine.kind === 'neural') loadNeural(engine.id).catch(() => undefined);
+  const mainId = engine.kind === 'neural' ? engine.id : '';
+  if (mainId) await loadNeural(mainId).catch(() => undefined);
+  const have = await downloadedVoices();
+  const extra = settings.mixVoices.filter(id => have.includes(id as NeuralId) && id !== mainId).slice(0, KEEP - 1);
+  for (const id of extra) await loadNeural(id as NeuralId).catch(() => undefined);
 }

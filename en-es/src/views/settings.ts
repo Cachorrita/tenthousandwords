@@ -99,6 +99,8 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
       voicePicker(),
       h('label', { class: 'field' }, h('span', {}, 'Speed'), rate),
       check('Play words automatically', settings.autoplay, v => save({ autoplay: v })),
+      check('Regional words in their own accent', settings.regionVoices, v => save({ regionVoices: v }),
+        'Mexican words (🇲🇽) are read by a Mexican voice, Spain words (🇪🇸) by a Spain voice and Rioplatense words (🇦🇷) by an Argentine voice, when you have one downloaded. Other words use your main voice, or the mix.'),
     ),
     h('div', { class: 'card form' },
       h('h3', {}, 'Personal FSRS parameters'),

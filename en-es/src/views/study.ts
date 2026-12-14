@@ -44,7 +44,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
 
   // ---------- new word ----------
   function showIntro(word: Word) {
-    prefetch([word.w, ...word.ex.slice(0, 1).map(e => e.es), ...word.mx.slice(0, 1).map(m => m.es)]);
+    prefetch([word.w, ...word.ex.slice(0, 1).map(e => e.es), ...word.mx.slice(0, 1).map(m => m.es)], word);
     const go = async () => {
       onKeys(null);
       const rows = await introduceWord(word);
@@ -61,15 +61,15 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       formsBlock(word),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: go }, 'Got it →')),
     ));
-    if (settings.autoplay) speak(word.w);
-    onKeys(e => { if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === ' ' && !isTyping()) { e.preventDefault(); speak(word.w); } });
+    if (settings.autoplay) speak(word.w, false, word);
+    onKeys(e => { if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === ' ' && !isTyping()) { e.preventDefault(); speak(word.w, false, word); } });
   }
 
   // ---------- a review card ----------
   function showCard(row: CardRow) {
     const word = byRank.get(row.rank);
     if (!word) return nextItem();
-    prefetch([word.w, ...word.ex.slice(0, 1).map(e => e.es), ...word.mx.slice(0, 1).map(m => m.es)]);
+    prefetch([word.w, ...word.ex.slice(0, 1).map(e => e.es), ...word.mx.slice(0, 1).map(m => m.es)], word);
     const started = performance.now();
     if (row.type === 'read') return readCard(row, word, started);
     return typedCard(row, word, started);
@@ -92,7 +92,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       onKeys(e => {
         if (e.key === '1') answer(Rating.Again);
         else if (e.key === '2' || e.key === 'Enter') answer(Rating.Good);
-        else if (e.key === ' ') { e.preventDefault(); speak(word.w); }
+        else if (e.key === ' ') { e.preventDefault(); speak(word.w, false, word); }
       });
     };
     mount(stage, h('div', { class: 'card' },
@@ -101,7 +101,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       h('p', { class: 'muted center' }, 'Do you know what it means?'),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: reveal }, 'Show answer')),
     ));
-    if (settings.autoplay) speak(word.w);
+    if (settings.autoplay) speak(word.w, false, word);
     onKeys(e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reveal(); } });
   }
 
@@ -113,10 +113,10 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
 
     if (row.type === 'listen') {
       prompt = h('div', { class: 'listen' },
-        h('button', { class: 'btn big-audio', onclick: () => speak(word.w) }, '🔊 Play'),
-        h('button', { class: 'btn', onclick: () => speak(word.w, true) }, '🐢 Slow'),
+        h('button', { class: 'btn big-audio', onclick: () => speak(word.w, false, word) }, '🔊 Play'),
+        h('button', { class: 'btn', onclick: () => speak(word.w, true, word) }, '🐢 Slow'),
         h('p', { class: 'muted' }, 'Type the word you hear'));
-      setTimeout(() => speak(word.w), 150);
+      setTimeout(() => speak(word.w, false, word), 150);
     } else if (row.type === 'produce') {
       prompt = h('div', {},
         h('div', { class: 'english' }, word.en),
@@ -159,7 +159,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       note,
     ));
     input.focus();
-    onKeys(e => { if (e.key === ' ' && e.ctrlKey && row.type === 'listen') { e.preventDefault(); speak(word.w); } });
+    onKeys(e => { if (e.key === ' ' && e.ctrlKey && row.type === 'listen') { e.preventDefault(); speak(word.w, false, word); } });
   }
 
   function showResult(row: CardRow, word: Word, raw: string, target: string, result: GradeResult, ms: number, sentence: { es: string; en?: string; t: string } | null) {
@@ -185,7 +185,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       row.type !== 'cloze' ? examplesBlock(word) : null,
       h('div', { class: 'actions' }, override, h('button', { class: 'btn primary', onclick: commit }, `Continue · next in ${previewInterval(row, rating)}`)),
     ));
-    speak(sentence ? sentence.es : target);
+    speak(sentence ? sentence.es : target, false, word);
     onKeys(e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
   }
 
@@ -211,7 +211,7 @@ function cardTop(row: CardRow, word: Word) {
 function wordBlock(word: Word, big: boolean) {
   return h('div', { class: big ? 'word big' : 'word' },
     h('span', {}, word.w),
-    h('button', { class: 'icon', title: 'Play (space)', onclick: () => speak(word.w) }, '🔊'));
+    h('button', { class: 'icon', title: 'Play (space)', onclick: () => speak(word.w, false, word) }, '🔊'));
 }
 
 function meaningBlock(word: Word) {
@@ -232,10 +232,10 @@ function examplesBlock(word: Word) {
   if (!ex && !mx) return null;
   return h('div', { class: 'examples' },
     ex ? h('div', { class: 'example' },
-      h('button', { class: 'icon', onclick: () => speak(ex.es) }, '🔊'),
+      h('button', { class: 'icon', onclick: () => speak(ex.es, false, word) }, '🔊'),
       h('div', {}, h('div', {}, ex.es), h('div', { class: 'muted' }, ex.en))) : null,
     mx ? h('div', { class: 'example' },
-      h('button', { class: 'icon', onclick: () => speak(mx.es) }, '🔊'),
+      h('button', { class: 'icon', onclick: () => speak(mx.es, false, word) }, '🔊'),
       h('div', {}, h('div', {}, mx.es), h('div', { class: 'muted small' }, mx.c === 'AR' ? 'From an Argentine film' : 'From a Mexican film'))) : null);
 }
 

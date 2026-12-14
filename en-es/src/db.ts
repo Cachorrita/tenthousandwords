@@ -98,6 +98,8 @@ export interface Settings {
   includeVulgar: boolean;
   types: Record<'listen' | 'produce' | 'cloze', boolean>;
   voiceURI: string;
+  mixVoices: string[];    // downloaded voices that take turns reading the cards
+  regionVoices: boolean;  // Mexican words read by a Mexican voice, Spain words by a Spain voice, etc.
   rate: number;
   autoplay: boolean;
   w: number[] | null;   // personal FSRS parameters from the optimizer
@@ -109,7 +111,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, skipMexico: false, skipRio: false, includeVulgar: true,
   types: { listen: true, produce: true, cloze: true },
-  voiceURI: '', rate: 0.95, autoplay: true, w: null, placementDone: false,
+  voiceURI: '', mixVoices: [], regionVoices: true, rate: 0.95, autoplay: true, w: null, placementDone: false,
   lastBackup: null, backupSnooze: null,
 };
 

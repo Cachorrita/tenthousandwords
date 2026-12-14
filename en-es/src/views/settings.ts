@@ -73,7 +73,7 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
       h('label', { class: 'field' }, h('span', {}, 'Target memory: ', retLabel), retention,
         h('small', { class: 'muted' }, 'Chance you remember a word when it comes back. Higher means more reviews. 90% is the usual sweet spot.')),
       check('Skip Spain-only words (vosotros, coche, vale…)', settings.skipSpain, v => save({ skipSpain: v })),
-      check('Include vulgar words', settings.includeVulgar, v => save({ includeVulgar: v }), 'Very common in real Mexican speech: pinche, güey, chingar…'),
+      check('Include vulgar words and slurs', settings.includeVulgar, v => save({ includeVulgar: v }), 'Real Mexican speech is full of them: pinche, pendejo, chingar… Slurs are taught so you recognize them, with a note on who they hurt. Words with a double meaning (huevo, coger…) are always taught, with a warning.'),
     ),
     h('div', { class: 'card form' },
       h('h3', {}, 'Exercises'),

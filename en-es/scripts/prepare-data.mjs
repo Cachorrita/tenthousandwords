@@ -3,6 +3,7 @@
 //   node scripts/prepare-data.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
 const SRC = path.join(ROOT, 'data-src');
@@ -180,27 +181,44 @@ const MANUAL = {
   'pequeñín': ['noun', 'little one', []], 'grandísimo': ['adjective', 'huge', []], 'bocaza': ['noun', 'big mouth', []], 'tejano': ['adjective', 'Texan', []],
   'mejicano': ['adjective', 'Mexican (older spelling)', []], 'chavos': ['noun', 'kids, guys (Mexico)', []], 'uy': ['interjection', 'oops; wow', []], 'hum': ['interjection', 'hmm', []],
 };
+// ---------- hand-checked register (slurs, vulgar words, double meanings) ----------
+// scripts/register.csv: rank,word,group,english,note,check (made by register-table.mjs, reviewed by hand)
+const register = new Map();
+{
+  const csvFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'register.csv');
+  const lines = fs.readFileSync(csvFile, 'utf8').replace(/^\ufeff/, '').split(/\r?\n/).slice(1).filter(Boolean);
+  for (const l of lines) { const [, w, g, en, note] = parseCsvLine(l); register.set(w, { g, en, note }); }
+}
 // ---------- assemble ----------
 let noGloss = 0;
 const out = words.map(x => {
   const g = glossesFor(x);
   let en, alt = [], pos = x.verb ? 'verb' : '', notes = [];
   if (g) {
-    en = g[0].text; alt = g.slice(1).map(c => c.text);
+    en = g[0].text;
+    alt = g.slice(1).filter(c => !c.vulgar).map(c => c.text);   // vulgar side senses only appear via the register's notes
     pos = x.verb ? 'verb' : (POS[g[0].pos] || g[0].pos);
-    if (g.some(c => c.vulgar)) notes.push('vulgar');
-    if (g.some(c => c.mx)) notes.push('Mexican meaning');
+    if (g.some(c => c.mx && !c.vulgar)) notes.push('Mexican meaning');
   } else if (MANUAL[x.w]) {
     [pos, en, alt] = MANUAL[x.w];
   } else if (x.verbEn) {
     en = x.verbEn.split(/;\s*/)[0];
   } else { en = ''; noGloss++; }
+  let reg, use;
+  const R = register.get(x.w);
+  if (R) {
+    reg = R.g; use = R.note || undefined;
+    en = R.en; alt = [];
+    // keep harmless extra meanings only; the slang side is explained in the usage note
+    const EXPLICIT = /\b(fuck|shit|cunt|pussy|snatch|twat|cock|dick|prick|penis|vagina|vulva|testic|balls|semen|cum|masturbat|wank|jerk off|horny|randy|whore|slut|prostitut|faggot|fag|queer|homosexual|gay|ass|arse|butt|anus|sex|intercourse|orgasm|erect|tit|boob|breast|retard|wetback)\b/i;
+    if (reg === 'clean' || reg.startsWith('also-')) alt = (g || []).slice(1).filter(c => !c.vulgar && !EXPLICIT.test(c.text) && c.text.toLowerCase() !== en.toLowerCase()).map(c => c.text).slice(0, 2);
+  }
   const ex = (tatoeba.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, en, t, id }) => ({ es, en, t, id }));
   const mx = (films.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, t }) => ({ es, t }));
-  return { r: x.r, w: x.w, pos, en, alt, d: x.dialect, notes, f: forms[x.w] || [], ex, mx };
+  return { r: x.r, w: x.w, pos, en, alt, d: x.dialect, notes, ...(reg && reg !== 'clean' ? { reg } : {}), ...(use ? { use } : {}), f: forms[x.w] || [], ex, mx };
 });
 const usable = out.filter(o => o.en).slice(0, 10000);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(usable));
-console.log(`words: ${usable.length} (dropped ${noGloss} with no English), with Tatoeba examples: ${usable.filter(o => o.ex.length).length}, with film lines: ${usable.filter(o => o.mx.length).length}`);
+console.log(`register: ${register.size} words, `+`words: ${usable.length} (dropped ${noGloss} with no English), with Tatoeba examples: ${usable.filter(o => o.ex.length).length}, with film lines: ${usable.filter(o => o.mx.length).length}`);
 console.log(`size: ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);

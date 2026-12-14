@@ -1,6 +1,6 @@
 // Browse/search the 10,000 words, see your status, mark words as known or skip them.
 import { State } from 'ts-fsrs';
-import { db, words, type CardRow, type Word } from '../db';
+import { db, words, REGISTER_LABEL, type CardRow, type Register, type Word } from '../db';
 import { knownRow, retrievability } from '../srs';
 import { stripAccents } from '../grading';
 import { speak } from '../speech';
@@ -21,6 +21,9 @@ export async function wordsView(root: HTMLElement) {
 
   const search = h('input', { type: 'search', placeholder: 'Search Spanish or English…', class: 'search' });
   const filter = h('select', {}, ['all', 'new', 'learning', 'known', 'skipped'].map(v => h('option', { value: v }, v[0].toUpperCase() + v.slice(1))));
+  const regFilter = h('select', { title: 'Register' },
+    h('option', { value: '' }, 'All words'),
+    (Object.keys(REGISTER_LABEL) as Register[]).map(r => h('option', { value: r }, REGISTER_LABEL[r].replace('⚠️ ', ''))));
   const list = h('div', { class: 'word-list' });
 
   const render = () => {
@@ -30,6 +33,7 @@ export async function wordsView(root: HTMLElement) {
     for (const w of words) {
       if (out.length >= 150) break;
       if (f !== 'all' && status(w) !== f) continue;
+      if (regFilter.value && w.reg !== regFilter.value) continue;
       if (q && !stripAccents(w.w).includes(q) && !w.en.toLowerCase().includes(q) && !w.f.some(x => stripAccents(x) === q)) continue;
       out.push(w);
     }
@@ -69,7 +73,8 @@ export async function wordsView(root: HTMLElement) {
 
   search.addEventListener('input', render);
   filter.addEventListener('change', render);
-  mount(root, h('div', { class: 'card' }, h('div', { class: 'row-between' }, search, filter), list));
+  regFilter.addEventListener('change', render);
+  mount(root, h('div', { class: 'card' }, h('div', { class: 'row-between filters' }, search, filter, regFilter), list));
   render();
   search.focus();
 }

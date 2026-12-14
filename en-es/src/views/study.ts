@@ -1,6 +1,6 @@
 // The study session: new-word intros and the four exercise types.
 import { Rating, type Grade } from 'ts-fsrs';
-import { byRank, realWords, settings, synonymsOf, CARD_LABEL, type CardRow, type Word } from '../db';
+import { byRank, realWords, settings, synonymsOf, CARD_LABEL, type CardRow, type Word, REGISTER_LABEL } from '../db';
 import { gradeAnswer, normalize, diffSegments, type GradeResult } from '../grading';
 import { buildQueue, introduceWord, unlockAfter, Session } from '../session';
 import { commitReview, review, intervalText } from '../srs';
@@ -121,7 +121,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       prompt = h('div', {},
         h('div', { class: 'english' }, word.en),
         word.alt.length ? h('div', { class: 'muted' }, `also: ${word.alt.join(' · ')}`) : null,
-        h('div', { class: 'muted small' }, [word.pos, word.d === 'MX' ? 'Mexican word' : '', word.notes.includes('vulgar') ? 'vulgar' : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'muted small' }, [word.pos, word.d === 'MX' ? 'Mexican word' : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
         h('p', { class: 'muted' }, 'How do you say it in Spanish?'));
     } else {
       sentence = pickSentence(word);
@@ -218,13 +218,14 @@ function meaningBlock(word: Word) {
   const chips = [
     word.d === 'MX' ? h('span', { class: 'chip mx' }, '🇲🇽 Mexican') : null,
     word.d === 'ES' ? h('span', { class: 'chip es' }, 'Mostly Spain') : null,
-    word.notes.includes('vulgar') ? h('span', { class: 'chip vulgar' }, 'Vulgar') : null,
+    word.reg ? h('span', { class: `chip reg-${word.reg}` }, REGISTER_LABEL[word.reg]) : null,
     word.pos ? h('span', { class: 'chip' }, word.pos) : null,
   ];
   return h('div', { class: 'meaning' },
     h('div', { class: 'english' }, word.en),
     word.alt.length ? h('div', { class: 'muted' }, word.alt.join(' · ')) : null,
-    h('div', { class: 'chips' }, chips));
+    h('div', { class: 'chips' }, chips),
+    word.use ? h('div', { class: `usage reg-${word.reg ?? 'clean'}` }, word.use) : null);
 }
 
 function examplesBlock(word: Word) {

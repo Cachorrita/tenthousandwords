@@ -62,7 +62,13 @@ main { display: flex; flex-direction: column; gap: 14px; }
 .chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .chip { font-size: .75em; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .chip.mx { border-color: var(--mx); color: var(--mx); }
-.chip.vulgar { border-color: var(--again); color: var(--again); }
+.chip.reg-slur { border-color: var(--again); color: #fff; background: var(--again); font-weight: 600; }
+.chip.reg-vulgar { border-color: var(--hard); color: var(--hard); font-weight: 600; }
+.chip.reg-varies, .chip.reg-also-slur { border-color: var(--hard); color: var(--hard); }
+.chip.reg-also-vulgar { border-style: dashed; }
+.usage { margin: 10px auto 0; max-width: 34em; font-size: .88em; text-align: left; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--line) 45%, transparent); }
+.usage.reg-slur, .usage.reg-also-slur { border-left: 3px solid var(--again); }
+.usage.reg-vulgar, .usage.reg-varies { border-left: 3px solid var(--hard); }
 .examples { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .example { display: flex; gap: 6px; align-items: flex-start; }
 .sentence { font-size: 1.4em; text-align: center; margin: 14px 0 6px; }
@@ -132,3 +138,5 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; 
 .hidden { display: none; }
 .danger { color: var(--again); }
 .warn-text { color: var(--hard); }
+.filters { flex-wrap: wrap; }
+.filters .search { flex: 1 1 200px; }

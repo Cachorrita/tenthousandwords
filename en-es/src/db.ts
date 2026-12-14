@@ -8,11 +8,19 @@ export interface Word {
   en: string;           // main English meaning
   alt: string[];        // other meanings
   d: '' | 'MX' | 'ES';  // Mexican / mostly-Spain word
-  notes: string[];      // e.g. 'vulgar', 'Mexican meaning'
+  notes: string[];      // e.g. 'Mexican meaning'
+  reg?: Register;       // hand-checked register (see scripts/register.csv)
+  use?: string;         // usage note shown on the card
   f: string[];          // forms merged into this word (tengo, tiene...)
   ex: { es: string; en: string; t: string; id: string }[];  // Tatoeba sentences
   mx: { es: string; t: string }[];                         // Mexican film lines
 }
+
+export type Register = 'slur' | 'vulgar' | 'varies' | 'also-slur' | 'also-vulgar';
+export const REGISTER_LABEL: Record<Register, string> = {
+  slur: 'Slur', vulgar: 'Vulgar', varies: '⚠️ Varies by country', 'also-slur': '⚠️ Also a slur', 'also-vulgar': 'Also vulgar slang',
+};
+export const isOffensive = (w: Word) => w.reg === 'slur' || w.reg === 'vulgar';
 
 export type CardType = 'read' | 'listen' | 'produce' | 'cloze';
 export const CARD_TYPES: CardType[] = ['read', 'listen', 'produce', 'cloze'];

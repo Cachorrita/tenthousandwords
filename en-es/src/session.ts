@@ -1,7 +1,7 @@
 // Builds a study session: due reviews (most-likely-forgotten first) mixed with new words in rank order,
 // and handles cards that come back later in the same session (learning steps).
 import { State } from 'ts-fsrs';
-import { db, settings, words, byRank, dayStart, type CardRow, type CardType, type Word } from './db';
+import { db, settings, words, byRank, dayStart, type CardRow, type CardType, type Word, isOffensive } from './db';
 import { newRow, retrievability } from './srs';
 
 export type QueueItem =
@@ -12,7 +12,7 @@ const enabledType = (t: CardType) => t === 'read' || settings.types[t];
 
 export function wordAllowed(w: Word) {
   if (settings.skipSpain && w.d === 'ES') return false;
-  if (!settings.includeVulgar && w.notes.includes('vulgar')) return false;
+  if (!settings.includeVulgar && isOffensive(w)) return false;
   return true;
 }
 

@@ -35,9 +35,22 @@ export async function wordsView(root: HTMLElement) {
     if (shown >= matches.length) return;
     const next = matches.slice(shown, shown + PAGE);
     shown += next.length;
-    more.before(...next.map(row));
+    const rows = next.map(row);
+    more.before(...rows);
+    requestAnimationFrame(() => rows.forEach(fitCheck));
     more.textContent = shown < matches.length ? `Showing ${shown.toLocaleString()} of ${matches.length.toLocaleString()} · scroll for more` : `${matches.length.toLocaleString()} word${matches.length === 1 ? '' : 's'}`;
   };
+  // A meaning too long for its line gets a ▾ button next to the status that shows all of it.
+  const fitCheck = (r: HTMLElement) => {
+    const en = r.querySelector<HTMLElement>('.en'), btn = r.querySelector<HTMLElement>('.expand');
+    if (!en || !btn || r.classList.contains('open')) return;
+    btn.classList.toggle('hidden', en.scrollWidth <= en.clientWidth + 1);
+  };
+  let resizeTimer = 0;
+  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(() => list.querySelectorAll<HTMLElement>('.word-row').forEach(fitCheck), 150); };
+  window.addEventListener('resize', onResize);
+  new MutationObserver((_, mo) => { if (!root.contains(list)) { window.removeEventListener('resize', onResize); mo.disconnect(); } }).observe(root, { childList: true });
+
   const render = (keep = false) => {
     const q = stripAccents(search.value.trim().toLowerCase());
     const f = filter.value;
@@ -73,15 +86,25 @@ export async function wordsView(root: HTMLElement) {
       }
       render(true);
     };
-    return h('div', { class: `word-row ${st}` },
+    const expand: HTMLButtonElement = h('button', {
+      class: 'expand hidden', title: 'Show the full meaning', 'aria-expanded': 'false',
+      onclick: () => {
+        const open = rowEl.classList.toggle('open');
+        expand.textContent = open ? '▴' : '▾';
+        expand.title = open ? 'Show less' : 'Show the full meaning';
+        expand.setAttribute('aria-expanded', String(open));
+      },
+    }, '▾');
+    const rowEl = h('div', { class: `word-row ${st}` },
       h('span', { class: 'muted small rank' }, rankLabel(w)),
       h('button', { class: 'icon', onclick: () => speak(w.w, false, w) }, '🔊'),
       h('span', { class: 'w' }, w.w, w.d ? ' ' + DIALECT[w.d].flag : ''),
       h('span', { class: 'en muted' }, w.en),
-      h('span', { class: `status small ${st}` }, st === 'known' && read ? `known · ${pct(retrievability(read))}` : st),
+      h('span', { class: `status small ${st}` }, h('span', {}, st === 'known' && read ? `known · ${pct(retrievability(read))}` : st), expand),
       h('span', { class: 'row-actions' },
         st === 'new' ? h('button', { class: 'link small', onclick: markKnown }, 'I know it') : null,
         h('button', { class: 'link small', onclick: toggleSkip }, st === 'skipped' ? 'Unskip' : 'Skip')));
+    return rowEl;
   };
 
   search.addEventListener('input', () => render());

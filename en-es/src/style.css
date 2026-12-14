@@ -104,12 +104,17 @@ main { display: flex; flex-direction: column; gap: 14px; }
 select, textarea { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; }
 .word-list { margin-top: 12px; }
-.word-row { display: grid; grid-template-columns: 4.2em 2em minmax(6em, 1fr) 2fr 7.5em auto; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.word-row { display: grid; grid-template-columns: 4.2em 2em minmax(6em, 1fr) 2fr 9em auto; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .word-row .w { font-weight: 600; }
 .word-row .en { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.word-row.open .en { white-space: normal; overflow: visible; }
+.word-row .status { display: flex; align-items: center; gap: 6px; }
+.word-row .status .expand.hidden { display: none; }
+.word-row .expand { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 6px; padding: 1px 8px; line-height: 1.2; font-size: 14px; cursor: pointer; text-decoration: none; }
+.word-row .expand:hover { border-color: var(--accent); }
 .status.known { color: var(--good); }
 .status.learning { color: var(--hard); }
-.status.skipped { text-decoration: line-through; }
+.status.skipped > span { text-decoration: line-through; }
 .row-actions { display: flex; gap: 10px; }
 
 .form .field { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }

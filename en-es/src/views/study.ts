@@ -1,6 +1,6 @@
 // The study session: new-word intros and the four exercise types.
 import { Rating, type Grade } from 'ts-fsrs';
-import { byRank, realWords, settings, synonymsOf, CARD_LABEL, type CardRow, type Word, REGISTER_LABEL } from '../db';
+import { byRank, realWords, settings, synonymsOf, CARD_LABEL, type CardRow, type Word, REGISTER_LABEL, rankLabel } from '../db';
 import { gradeAnswer, normalize, diffSegments, type GradeResult } from '../grading';
 import { buildQueue, introduceWord, unlockAfter, Session } from '../session';
 import { commitReview, review, intervalText } from '../srs';
@@ -54,7 +54,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       nextItem();
     };
     mount(stage, h('div', { class: 'card' },
-      h('div', { class: 'tag-row' }, h('span', { class: 'badge new' }, 'New word'), h('span', { class: 'muted' }, `#${word.r}`)),
+      h('div', { class: 'tag-row' }, h('span', { class: 'badge new' }, 'New word'), h('span', { class: 'muted' }, rankLabel(word))),
       wordBlock(word, true),
       meaningBlock(word),
       examplesBlock(word),
@@ -147,7 +147,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
           hintUsed = true; input.select(); return;
         }
       }
-      const result = gradeAnswer(raw, { target, lemma: word.w, lemmaForms: word.f, realWords, ms, hintUsed });
+      const result = gradeAnswer(raw, { target, lemma: word.w, lemmaForms: word.f, spellings: target === word.w ? word.sp : undefined, realWords, ms, hintUsed });
       showResult(row, word, raw, target, result, ms, sentence);
     };
 
@@ -205,7 +205,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
 
 // ---------- pieces ----------
 function cardTop(row: CardRow, word: Word) {
-  return h('div', { class: 'tag-row' }, h('span', { class: `badge ${row.type}` }, CARD_LABEL[row.type]), h('span', { class: 'muted' }, `#${word.r}`));
+  return h('div', { class: 'tag-row' }, h('span', { class: `badge ${row.type}` }, CARD_LABEL[row.type]), h('span', { class: 'muted' }, rankLabel(word)));
 }
 
 function wordBlock(word: Word, big: boolean) {

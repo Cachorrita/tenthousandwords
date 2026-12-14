@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EXTRA_WORDS, EXTRA_SPELLINGS } from './extra-words.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
 const SRC = path.join(ROOT, 'data-src');
@@ -218,7 +219,61 @@ const out = words.map(x => {
   return { r: x.r, w: x.w, pos, en, alt, d: x.dialect, notes, ...(reg && reg !== 'clean' ? { reg } : {}), ...(use ? { use } : {}), f: forms[x.w] || [], ex, mx };
 });
 const usable = out.filter(o => o.en).slice(0, 10000);
+
+// ---------- extra Mexican slang (fixed ids from 20001, placed in the learning order) ----------
+{
+  const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\const usable = out.filter(o => o.en).slice(0, 10000);');
+  const tatoebaLines = read('sentences.tsv').split(/\r?\n/).map(l => l.split('\t')).filter(c => c[1]);
+  const filmLines = [];
+  for (const file of fs.readdirSync(path.join(SRC, 'activ', 'plain'))) {
+    if (!file.includes('_Mexico_')) continue;
+    for (const raw of fs.readFileSync(path.join(SRC, 'activ', 'plain', file), 'utf8').split(/(?<=[.?!])\s+(?=[^.?!])/)) filmLines.push(raw);
+  }
+  const rankOfToken = t => { const ls = formToLemma.get(t); return ls ? Math.min(...[...ls].map(l => rankOf.get(l))) : 12000; };
+  const byW = new Map(usable.map(o => [o.w, o]));
+  for (const x of EXTRA_WORDS) {
+    const forms = [x.w, ...x.f];
+    const re = new RegExp(`(^|[^a-záéíóúüñ])(${forms.map(esc).join('|')})(?=[^a-záéíóúüñ]|$)`, 'i');
+    const ex = [];
+    for (const [en, es] of tatoebaLines) {
+      const n = es.split(/\s+/).length, m = es.match(re);
+      if (!m || n < 3 || n > 14 || /\b(vosotros|vosotras|vuestr[oa]s?|os)\b/i.test(es)) continue;
+      const others = (es.toLowerCase().match(/[a-záéíóúüñ]+/g) || []).filter(t => t !== m[2].toLowerCase()).map(rankOfToken);
+      ex.push({ es, en, t: m[2], s: Math.log10(Math.max(0, ...others) + 10) * 3 + Math.abs(n - 7) * 0.25, id: '' });
+    }
+    const mx = [];
+    for (const raw of filmLines) {
+      if (/['"]/.test(raw) || /\b[A-Z]{2,}\b/.test(raw) || /\w(áis|éis)\b/.test(raw)) continue;
+      const tokens = raw.toLowerCase().match(/[a-záéíóúüñ]+/g) || [];
+      if (tokens.length < 4 || tokens.length > 12) continue;
+      const hit = tokens.find(t => forms.includes(t));
+      if (!hit || tokens.some(t => t !== hit && !formToLemma.has(t))) continue;
+      let es = raw.replace(/\s+([,.;:!?…])/g, '$1').replace(/([¿¡])\s+/g, '$1').replace(/\s+/g, ' ').trim();
+      es = es.charAt(0).toUpperCase() + es.slice(1);
+      if (!mx.some(m => m.es === es)) mx.push({ es, t: hit, s: Math.log10(Math.max(...tokens.filter(t => t !== hit).map(rankOfToken)) + 10) * 3 + Math.abs(tokens.length - 7) * 0.25 });
+    }
+    // take the form away from the word it had been merged into
+    const from = x.split && byW.get(x.split);
+    if (from) {
+      const gone = new Set(forms);
+      from.f = from.f.filter(v => !gone.has(v));
+      const keep = new Set([from.w, ...from.f]);
+      from.ex = from.ex.filter(e => keep.has(e.t.toLowerCase()));
+      from.mx = from.mx.filter(e => keep.has(e.t.toLowerCase()));
+    }
+    const rec = {
+      r: x.id, w: x.w, pos: x.pos, en: x.en, alt: [], d: 'MX', notes: ['Mexican meaning'],
+      ...(x.reg ? { reg: x.reg } : {}), ...(x.use ? { use: x.use } : {}), ...(x.sp ? { sp: x.sp } : {}),
+      f: x.f, ex: ex.sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, en, t, id }) => ({ es, en, t, id })),
+      mx: mx.sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, t }) => ({ es, t })),
+    };
+    const at = usable.findIndex(o => o.r < 20000 && o.r > x.after);
+    usable.splice(at < 0 ? usable.length : at, 0, rec);
+    console.log(`extra: ${x.w} (${x.reg || 'clean'}) after #${x.after}: ${rec.ex.length} sentences, ${rec.mx.length} film lines`);
+  }
+  for (const [w, sp] of Object.entries(EXTRA_SPELLINGS)) { const o = usable.find(o => o.w === w); if (o) o.sp = sp; }
+}
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(usable));
-console.log(`register: ${register.size} words, `+`words: ${usable.length} (dropped ${noGloss} with no English), with Tatoeba examples: ${usable.filter(o => o.ex.length).length}, with film lines: ${usable.filter(o => o.mx.length).length}`);
+console.log(`register: ${register.size} words, `+`words: ${usable.length} (incl. ${EXTRA_WORDS.length} extra slang) (dropped ${noGloss} with no English), with Tatoeba examples: ${usable.filter(o => o.ex.length).length}, with film lines: ${usable.filter(o => o.mx.length).length}`);
 console.log(`size: ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);

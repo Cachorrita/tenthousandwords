@@ -11,6 +11,7 @@ export interface Word {
   notes: string[];      // e.g. 'Mexican meaning'
   reg?: Register;       // hand-checked register (see scripts/register.csv)
   use?: string;         // usage note shown on the card
+  sp?: string[];        // other accepted spellings (wey for güey)
   f: string[];          // forms merged into this word (tengo, tiene...)
   ex: { es: string; en: string; t: string; id: string }[];  // Tatoeba sentences
   mx: { es: string; t: string }[];                         // Mexican film lines
@@ -20,6 +21,8 @@ export type Register = 'slur' | 'vulgar' | 'varies' | 'also-slur' | 'also-vulgar
 export const REGISTER_LABEL: Record<Register, string> = {
   slur: 'Slur', vulgar: 'Vulgar', varies: '⚠️ Varies by country', 'also-slur': '⚠️ Also a slur', 'also-vulgar': 'Also vulgar slang',
 };
+/** Card label: frequency rank, or "Slang" for the extra Mexican slang words (ids 20001+). */
+export const rankLabel = (w: Word) => (w.r > 20000 ? '🇲🇽 Slang' : `#${w.r}`);
 export const isOffensive = (w: Word) => w.reg === 'slur' || w.reg === 'vulgar';
 
 export type CardType = 'read' | 'listen' | 'produce' | 'cloze';

@@ -1,6 +1,6 @@
 // Browse/search the 10,000 words, see your status, mark words as known or skip them.
 import { State } from 'ts-fsrs';
-import { db, words, REGISTER_LABEL, type CardRow, type Register, type Word } from '../db';
+import { db, words, REGISTER_LABEL, rankLabel, type CardRow, type Register, type Word } from '../db';
 import { knownRow, retrievability } from '../srs';
 import { stripAccents } from '../grading';
 import { speak } from '../speech';
@@ -61,7 +61,7 @@ export async function wordsView(root: HTMLElement) {
       render();
     };
     return h('div', { class: `word-row ${st}` },
-      h('span', { class: 'muted small rank' }, `#${w.r}`),
+      h('span', { class: 'muted small rank' }, rankLabel(w)),
       h('button', { class: 'icon', onclick: () => speak(w.w) }, '🔊'),
       h('span', { class: 'w' }, w.w, w.d === 'MX' ? ' 🇲🇽' : ''),
       h('span', { class: 'en muted' }, w.en),

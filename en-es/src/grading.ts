@@ -29,6 +29,7 @@ export interface GradeContext {
   target: string;          // the exact answer wanted (for fill-in cards, the form in the sentence)
   lemma: string;           // dictionary form
   lemmaForms: string[];    // other forms of the same word
+  spellings?: string[];    // accepted alternative spellings of the target
   realWords: Set<string>;  // every Spanish word/form we know of
   ms: number;              // how long the answer took
   hintUsed?: boolean;
@@ -43,6 +44,9 @@ export function gradeAnswer(raw: string, ctx: GradeContext): GradeResult {
     const quick = ctx.ms < 2500 + 120 * t.length;
     return cap({ rating: quick ? Rating.Easy : Rating.Good, verdict: 'correct', message: quick ? 'Correct, and fast!' : 'Correct!' });
   }
+  // Accepted alternative spelling (wey for güey)
+  if (ctx.spellings?.some(s => normalize(s) === a))
+    return cap({ rating: Rating.Good, verdict: 'correct', message: `Correct! (also spelled “${ctx.target}”)` });
   // Right word, different form (only matters when a specific form was asked for)
   const forms = new Set([ctx.lemma, ...ctx.lemmaForms].map(normalize));
   if (forms.has(a)) {

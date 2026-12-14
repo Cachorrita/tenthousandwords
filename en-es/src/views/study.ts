@@ -2,7 +2,7 @@
 import { Rating, type Grade } from 'ts-fsrs';
 import { byRank, realWords, settings, synonymsOf, CARD_LABEL, type CardRow, type Word, REGISTER_LABEL, rankLabel, DIALECT } from '../db';
 import { gradeAnswer, normalize, diffSegments, type GradeResult } from '../grading';
-import { buildQueue, introduceWord, unlockAfter, Session } from '../session';
+import { buildQueue, introduceWord, unlockAfter, unpick, Session } from '../session';
 import { commitReview, review, intervalText } from '../srs';
 import { requestPersistence } from '../backup';
 import { speak, prefetch } from '../speech';
@@ -193,6 +193,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
   async function finishCard(row: CardRow, grade: Grade, ms: number, answer: string | undefined, verdict: string) {
     onKeys(null);
     const updated = await commitReview(row, grade, Date.now(), { ms: Math.round(ms), answer, verdict });
+    await unpick(row.rank);   // a "Study next" word has had its turn
     stats.reviewed++;
     session.done++;
     if (grade >= Rating.Hard) stats.correct++;

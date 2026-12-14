@@ -35,13 +35,29 @@ export async function dueCards(now = Date.now()) {
   return rows.filter(r => { const w = byRank.get(r.rank); return w && !regionSkipped(w) && (r.type !== 'cloze' || w.ex.length || w.mx.length); });
 }
 
-/** Words you picked on the Words page that you haven't started yet, in the order you picked them. */
+/** Words you picked on the Words page ("Study next"), in the order you picked them.
+ *  New ones get introduced; ones you've started have all their cards reviewed now, even if they aren't due. */
 export async function queuedWords() {
-  if (!settings.queued.length) return [];
-  const started = new Set((await db.cards.orderBy('rank').uniqueKeys()) as number[]);
-  const left = settings.queued.filter(r => byRank.has(r) && !started.has(r));
-  if (left.length !== settings.queued.length) await saveSettings({ queued: left });   // tidy up words already started
-  return left.map(r => byRank.get(r)!);
+  const fresh: Word[] = [], cards: CardRow[] = [];
+  if (!settings.queued.length) return { fresh, cards };
+  const keep: number[] = [];
+  for (const r of settings.queued) {
+    const w = byRank.get(r); if (!w) continue;
+    const rows = (await db.cards.where('rank').equals(r).toArray()).filter(c => !c.suspended && enabledType(c.type));
+    const all = await db.cards.where('rank').equals(r).count();
+    if (!all) fresh.push(w);
+    else if (rows.length) cards.push(...rows.sort((a, b) => CARD_ORDER.indexOf(a.type) - CARD_ORDER.indexOf(b.type)));
+    else continue;   // skipped since: drop it
+    keep.push(r);
+  }
+  if (keep.length !== settings.queued.length) await saveSettings({ queued: keep });
+  return { fresh, cards };
+}
+const CARD_ORDER: CardType[] = ['read', 'listen', 'produce', 'cloze'];
+
+/** Take a word off the "Study next" list (once it's been introduced or reviewed). */
+export async function unpick(rank: number) {
+  if (settings.queued.includes(rank)) await saveSettings({ queued: settings.queued.filter(r => r !== rank) });
 }
 
 export async function nextNewWords(n: number) {
@@ -58,26 +74,30 @@ export async function nextNewWords(n: number) {
 
 export async function overview(now = Date.now()) {
   const [due, today, queued] = await Promise.all([dueCards(now), todayCounts(now), queuedWords()]);
-  // words you picked yourself are always taught, even past the daily limit
-  const newLeft = Math.max(0, settings.newPerDay - today.introduced, queued.length);
+  // words you picked yourself always come, even past the daily limits
+  const newLeft = Math.max(0, settings.newPerDay - today.introduced, queued.fresh.length);
   const reviewsLeft = Math.max(0, settings.maxReviews - today.reviews);
-  return { due: Math.min(due.length, reviewsLeft), dueTotal: due.length, newLeft, queued: queued.length, today };
+  const dueIds = new Set(due.map(c => c.id));
+  const pickedExtra = queued.cards.filter(c => !dueIds.has(c.id)).length;   // picked cards that weren't due anyway
+  return { due: Math.min(due.length, reviewsLeft) + pickedExtra, dueTotal: due.length + pickedExtra, newLeft,
+    queued: queued.fresh.length + new Set(queued.cards.map(c => c.rank)).size, today };
 }
 
 export async function buildQueue(now = Date.now()): Promise<QueueItem[]> {
   const { newLeft, today } = await overview(now);
   const reviewsLeft = Math.max(0, settings.maxReviews - today.reviews);
-  const due = await dueCards(now);
+  const picked = await queuedWords();
+  const pickedIds = new Set(picked.cards.map(c => c.id));
+  const due = (await dueCards(now)).filter(c => !pickedIds.has(c.id));
   // Cards in learning come first (they're on a short timer), then reviews by lowest recall chance.
   const learning = due.filter(r => r.state === State.Learning || r.state === State.Relearning).sort((a, b) => a.due - b.due);
   const reviews = due.filter(r => r.state === State.Review).sort((a, b) => retrievability(a, now) - retrievability(b, now));
   const fresh = due.filter(r => r.state === State.New).sort((a, b) => a.rank - b.rank);
   const reviewItems: QueueItem[] = [...learning, ...reviews, ...fresh].slice(0, Math.max(reviewsLeft, learning.length)).map(row => ({ kind: 'card', row }));
-  const picked = await queuedWords();
-  const newItems: QueueItem[] = [...picked, ...(await nextNewWords(newLeft - picked.length))].map(word => ({ kind: 'intro', word }));
-  // Mix: a new word after every 3 reviews (words you picked come straight away).
-  const out: QueueItem[] = [];
-  for (let i = 0; i < picked.length; i++) out.push(newItems.shift()!);
+  const newItems: QueueItem[] = [...picked.fresh, ...(await nextNewWords(newLeft - picked.fresh.length))].map(word => ({ kind: 'intro', word }));
+  // Mix: a new word after every 3 reviews (words you picked come straight away: their cards, then the new ones).
+  const out: QueueItem[] = picked.cards.map(row => ({ kind: 'card', row }));
+  for (let i = 0; i < picked.fresh.length; i++) out.push(newItems.shift()!);
   while (reviewItems.length || newItems.length) {
     for (let i = 0; i < 3 && reviewItems.length; i++) out.push(reviewItems.shift()!);
     if (newItems.length) out.push(newItems.shift()!);
@@ -97,6 +117,7 @@ export async function introduceWord(word: Word, now = Date.now()) {
     if (settings.types.cloze && hasSentence(word)) later.push(newRow(word.r, 'cloze', now));
   }
   await db.cards.bulkPut([...rows, ...later]);
+  await unpick(word.r);
   return rows;
 }
 

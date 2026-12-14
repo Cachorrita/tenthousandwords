@@ -11,6 +11,7 @@ export interface Word {
   notes: string[];      // e.g. 'Mexican meaning'
   reg?: Register;       // hand-checked register (see scripts/register.csv)
   use?: string;         // usage note shown on the card
+  mine?: boolean;       // added by you on the Words page (ids from 100001)
   lit?: string;         // idioms: what the words say word for word (ponerse al día = "to put oneself at the day")
   sp?: string[];        // other accepted spellings (wey for güey)
   f: string[];          // forms merged into this word (tengo, tiene...)
@@ -42,7 +43,7 @@ export const REGISTER_LABEL: Record<Register, string> = {
 };
 /** Position in the learning order for the chosen kind of Spanish (1 = learned first). */
 export const posOf = (w: Word) => w.o?.[VARIANT_INDEX[settings.variant]] ?? w.r;
-export const rankLabel = (w: Word) => `#${posOf(w)}`;
+export const rankLabel = (w: Word) => w.mine ? '✎ mine' : `#${posOf(w)}`;
 export const variantFlag = () => VARIANTS.find(v => v.id === settings.variant)!.flag;
 export const isOffensive = (w: Word) => w.reg === 'slur' || w.reg === 'vulgar';
 
@@ -112,7 +113,8 @@ export interface Settings {
   autoplay: boolean;
   w: number[] | null;   // personal FSRS parameters from the optimizer
   placementDone: boolean;
-  queued: number[];       // words picked on the Words page to learn next (ids, in the order picked)
+  queued: number[];
+  myWords: Word[];        // words you added yourself (kept with your settings, so backups include them)       // words picked on the Words page to learn next (ids, in the order picked)
   lastBackup: number | null;    // when a backup file was last exported
   backupSnooze: number | null;  // "remind me later" until this time
 }
@@ -120,7 +122,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, skipMexico: false, skipRio: false, includeVulgar: true,
   types: { listen: true, produce: true, cloze: true }, pace: 'standard',
-  voiceURI: '', mixVoices: [], regionVoices: true, rate: 0.95, autoplay: true, w: null, placementDone: false, queued: [],
+  voiceURI: '', mixVoices: [], regionVoices: true, rate: 0.95, autoplay: true, w: null, placementDone: false, queued: [], myWords: [],
   lastBackup: null, backupSnooze: null,
 };
 
@@ -163,13 +165,38 @@ const glossKeys = (w: Word) => [w.en, ...w.alt].flatMap(g => g.split(/[;,/]\s*/)
 export async function loadWords() {
   const res = await fetch(`${import.meta.env.BASE_URL}data/words.json`);
   words = await res.json();
+  syncMyWords();
+}
+
+/** Rebuild the word list's lookups, with your own words (settings.myWords) added at the end. */
+export function syncMyWords() {
+  words = [...words.filter(w => !w.mine), ...settings.myWords.map(w => ({ ...w, mine: true }))];
   applyOrder();
+  byRank.clear(); realWords.clear(); byEnglish.clear();
   for (const w of words) {
     byRank.set(w.r, w);
     realWords.add(w.w);
     for (const f of w.f) realWords.add(f);
     for (const k of glossKeys(w)) { if (!byEnglish.has(k)) byEnglish.set(k, []); byEnglish.get(k)!.push(w); }
   }
+}
+
+export const MY_FIRST = 100001;
+/** Add or update one of your own words. */
+export async function saveMyWord(w: Word) {
+  const list = settings.myWords.filter(x => x.r !== w.r);
+  await saveSettings({ myWords: [...list, { ...w, mine: true }].sort((a, b) => a.r - b.r) });
+  syncMyWords();
+}
+export function nextMyId() { return Math.max(MY_FIRST - 1, ...settings.myWords.map(w => w.r)) + 1; }
+/** Delete one of your own words, with its cards and review history. */
+export async function deleteMyWord(r: number) {
+  await db.transaction('rw', db.cards, db.logs, async () => {
+    await db.cards.where('rank').equals(r).delete();
+    await db.logs.where('rank').equals(r).delete();
+  });
+  await saveSettings({ myWords: settings.myWords.filter(w => w.r !== r), queued: settings.queued.filter(x => x !== r) });
+  syncMyWords();
 }
 /** Sort the word list into the learning order of the chosen kind of Spanish. */
 export function applyOrder() { words.sort((a, b) => posOf(a) - posOf(b)); }

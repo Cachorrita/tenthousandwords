@@ -1,6 +1,6 @@
 // Browse/search the words and phrases, see your status, mark words as known or skip them.
 import { State } from 'ts-fsrs';
-import { db, settings, saveSettings, words, REGISTER_LABEL, rankLabel, DIALECT, type CardRow, type Register, type Word } from '../db';
+import { db, settings, saveSettings, saveMyWord, deleteMyWord, nextMyId, words, REGISTER_LABEL, rankLabel, DIALECT, type CardRow, type Register, type Word } from '../db';
 import { knownRow, retrievability } from '../srs';
 import { stripAccents } from '../grading';
 import { speak } from '../speech';
@@ -23,6 +23,7 @@ export async function wordsView(root: HTMLElement) {
   const filter = h('select', { title: 'Status' }, ['all', 'new', 'picked', 'learning', 'known', 'skipped'].map(v => h('option', { value: v }, v === 'picked' ? 'Study next' : v[0].toUpperCase() + v.slice(1))));
   const regFilter = h('select', { title: 'Register' },
     h('option', { value: '' }, 'All words'),
+    h('option', { value: 'mine' }, 'My words'),
     h('option', { value: 'single' }, 'Single words'),
     h('option', { value: 'phrase' }, 'Phrases'),
     h('option', { value: 'idiom' }, 'Idioms'),
@@ -74,12 +75,12 @@ export async function wordsView(root: HTMLElement) {
     const target = keep ? Math.max(shown, PAGE) : PAGE;
     matches = ordered().filter(w =>
       (f === 'all' || (f === 'picked' ? status(w) !== 'skipped' && settings.queued.includes(w.r) : status(w) === f)) &&
-      (!regFilter.value || (regFilter.value === 'phrase' ? w.w.includes(' ') : regFilter.value === 'idiom' ? !!w.lit : regFilter.value === 'single' ? !w.w.includes(' ') : w.reg === regFilter.value)) &&
+      (!regFilter.value || (regFilter.value === 'mine' ? !!w.mine : regFilter.value === 'phrase' ? w.w.includes(' ') : regFilter.value === 'idiom' ? !!w.lit : regFilter.value === 'single' ? !w.w.includes(' ') : w.reg === regFilter.value)) &&
       (!q || stripAccents(w.w).includes(q) || w.en.toLowerCase().includes(q) || w.f.some(x => stripAccents(x) === q)));
     shown = 0;
     list.replaceChildren(more);
     while (shown < target && shown < matches.length) showMore();
-    if (!matches.length) more.textContent = 'No words match.';
+    if (!matches.length) more.textContent = regFilter.value === 'mine' && !q ? 'You haven’t added any words yet. Use “＋ Add a word” above.' : 'No words match.';
     io.disconnect(); io.observe(more);
   };
 
@@ -125,6 +126,11 @@ export async function wordsView(root: HTMLElement) {
       h('span', { class: 'en muted' }, w.en, w.lit ? h('span', { class: 'lit' }, ` · 💡 idiom, literally “${w.lit}”`) : null),
       h('span', { class: `status small ${st}` }, h('span', {}, picked ? '★ next up' : st === 'known' && read ? `known · ${pct(retrievability(read))}` : st), expand),
       h('span', { class: 'row-actions' },
+        w.mine ? h('button', { class: 'link small', title: 'Edit', 'aria-label': 'Edit', onclick: () => openForm(w) }, '✎') : null,
+        w.mine ? h('button', { class: 'link small', onclick: async () => {
+          if (!confirm(`Delete “${w.w}” and its progress? This can’t be undone.`)) return;
+          await deleteMyWord(w.r); cardsByRank.delete(w.r); alpha = null; render(true);
+        } , title: 'Delete', 'aria-label': 'Delete' }, '🗑') : null,
         st !== 'skipped' ? h('button', { class: 'link small', title: picked ? 'Take it out of the study queue' : st === 'new' ? 'Learn this word in your next study session' : 'Review this word in your next study session, even if it isn’t due', onclick: togglePick }, picked ? 'Unpick' : 'Study next') : null,
         st === 'new' ? h('button', { class: 'link small', onclick: markKnown }, 'I know it') : null,
         h('button', { class: 'link small', onclick: toggleSkip }, st === 'skipped' ? 'Unskip' : 'Skip')));
@@ -135,7 +141,67 @@ export async function wordsView(root: HTMLElement) {
   filter.addEventListener('change', () => render());
   regFilter.addEventListener('change', () => render());
   sort.addEventListener('change', () => { localStorage.setItem('words-sort', sort.value); render(); });
-  mount(root, h('div', { class: 'card' }, h('div', { class: 'row-between filters' }, search, filter, regFilter, sort), list));
+  // ---------- your own words ----------
+  const formBox = h('div', {});
+  const openForm = (edit?: Word) => {
+    const field = (label: string, input: HTMLElement, help = '') => h('label', { class: 'field' }, h('span', {}, label), input, help ? h('small', { class: 'muted' }, help) : null);
+    const es = h('input', { type: 'text', lang: 'es', autocapitalize: 'off', spellcheck: false, value: edit?.w ?? search.value.trim(), placeholder: 'e.g. chamba' });
+    const en = h('input', { type: 'text', value: edit?.en ?? '', placeholder: 'e.g. job, work' });
+    const exEs = h('input', { type: 'text', lang: 'es', value: edit?.ex[0] ? edit.ex[0].es.replace(edit.ex[0].t, `*${edit.ex[0].t}*`) : '', placeholder: 'e.g. Tengo mucha chamba hoy.' });
+    const exEn = h('input', { type: 'text', value: edit?.ex[0]?.en ?? '', placeholder: 'e.g. I have a lot of work today.' });
+    const where = h('select', {}, [['', 'Everywhere'], ['MX', '🇲🇽 Mexico'], ['ES', '🇪🇸 Spain'], ['AR', '🇦🇷 Argentina']].map(([v, l]) => h('option', { value: v, selected: (edit?.d ?? '') === v }, l)));
+    const note = h('input', { type: 'text', value: edit?.use ?? '', placeholder: 'Anything you want to remember about it' });
+    const next = h('input', { type: 'checkbox', checked: !edit });
+    const msg = h('p', { class: 'note' });
+    let confirmedDup = false;
+    const save = async () => {
+      const w = es.value.trim().replace(/\s+/g, ' '), meaning = en.value.trim();
+      if (!w || !meaning) { msg.textContent = 'Type the Spanish and what it means.'; return; }
+      // the example's blank: the word itself, or the form marked *like this*
+      let sentence = exEs.value.trim(), t = '';
+      const star = sentence.match(/\*([^*]+)\*/);
+      if (star) { t = star[1].trim(); sentence = sentence.replace(/\*([^*]+)\*/, '$1'); }
+      else if (sentence) {
+        const m = sentence.match(new RegExp(`(^|[^\\p{L}])(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=[^\\p{L}]|$)`, 'iu'));
+        if (m) t = m[2];
+        else { msg.textContent = `The example doesn’t contain “${w}”. If it uses another form, put it between stars: “Mañana *voy* al cine.”`; return; }
+      }
+      const dup = words.find(o => o !== edit && stripAccents(o.w.toLowerCase()) === stripAccents(w.toLowerCase()));
+      if (dup && !confirmedDup) {
+        msg.textContent = `“${dup.w}” is already in the list (${rankLabel(dup)}: ${dup.en}). Press ${edit ? 'Save changes' : 'Add word'} again to keep yours anyway.`;
+        confirmedDup = true; return;
+      }
+      const r = edit?.r ?? nextMyId();
+      await saveMyWord({
+        r, w, en: meaning, alt: [], pos: w.includes(' ') ? 'phrase' : '', d: where.value as Word['d'], notes: [],
+        ...(note.value.trim() ? { use: note.value.trim() } : {}),
+        f: t && t.toLowerCase() !== w.toLowerCase() ? [t.toLowerCase()] : [],
+        ex: sentence ? [{ es: sentence, en: exEn.value.trim(), t: t || w, id: '' }] : [], mx: [],
+      });
+      if (next.checked && !settings.queued.includes(r)) await saveSettings({ queued: [...settings.queued, r] });
+      formBox.replaceChildren(); alpha = null;
+      regFilter.value = 'mine'; search.value = ''; render();
+    };
+    formBox.replaceChildren(h('div', { class: 'my-word form' },
+      h('h3', {}, edit ? `Edit “${edit.w}”` : 'Add your own word'),
+      field('Spanish', es, 'A word or a phrase.'),
+      field('Meaning in English', en),
+      field('Example sentence (optional)', exEs, 'Lets you practise it in a sentence. If the sentence uses another form, mark it with stars: “Ayer *chambeé* mucho.”'),
+      field('The example in English (optional)', exEn),
+      field('Where is it used?', where),
+      field('Note (optional)', note),
+      edit ? null : h('label', { class: 'check' }, next, h('span', {}, 'Study it next'), h('small', { class: 'muted' }, 'Learn it at the start of your next study session.')),
+      msg,
+      h('div', { class: 'actions left' },
+        h('button', { class: 'btn primary', onclick: save }, edit ? 'Save changes' : 'Add word'),
+        h('button', { class: 'btn', onclick: () => formBox.replaceChildren() }, 'Cancel'))));
+    es.focus();
+    formBox.scrollIntoView({ block: 'nearest' });
+  };
+  const addBtn = h('button', { class: 'link small', onclick: () => openForm() }, '＋ Add a word');
+
+  mount(root, h('div', { class: 'card' }, h('div', { class: 'row-between filters' }, search, filter, regFilter, sort),
+    h('div', { class: 'add-row' }, addBtn), formBox, list));
   render();
   search.focus();
 }

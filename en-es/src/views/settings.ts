@@ -1,6 +1,6 @@
 // Settings, voice choice, backup/restore and personal FSRS parameters.
 import { default_w } from 'ts-fsrs';
-import { db, settings, saveSettings, DEFAULT_SETTINGS, VARIANTS, PACES, type Pace } from '../db';
+import { db, settings, saveSettings, syncMyWords, DEFAULT_SETTINGS, VARIANTS, PACES, type Pace } from '../db';
 import { makeScheduler } from '../srs';
 import { voicePicker } from './voices';
 import { exportBackup, requestPersistence } from '../backup';
@@ -74,6 +74,7 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
         await db.cards.bulkPut(data.cards); await db.logs.bulkAdd(data.logs.map((l: { id?: number }) => { const { id: _id, ...rest } = l; return rest; }));
       });
       await saveSettings({ ...DEFAULT_SETTINGS, ...data.settings });
+      syncMyWords();   // the backup's own words
       makeScheduler(); refresh();
     } catch (e) { alert(`Couldn't read that file: ${(e as Error).message}`); }
   });

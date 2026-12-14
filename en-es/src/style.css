@@ -109,6 +109,9 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; 
 .word-row .en { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .word-row.open .en { white-space: normal; overflow: visible; }
 .word-row .lit { display: none; font-style: italic; }
+.add-row { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
+.my-word { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 8px 0 12px; }
+.my-word h3 { margin-top: 0; }
 .word-row.open .lit { display: inline; }
 .chip.idiom { border-color: var(--accent, #d9a441); color: var(--accent, #d9a441); }
 .literal { margin-top: 6px; }
@@ -123,6 +126,7 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; 
 
 .form .field { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; }
 .form .field input[type=number] { width: 7em; font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.form .field input[type=text] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; box-sizing: border-box; }
 .form .check { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 10px 0; align-items: center; }
 .form .check small { grid-column: 2; }
 

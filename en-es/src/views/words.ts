@@ -26,18 +26,31 @@ export async function wordsView(root: HTMLElement) {
     (Object.keys(REGISTER_LABEL) as Register[]).map(r => h('option', { value: r }, REGISTER_LABEL[r].replace('⚠️ ', ''))));
   const list = h('div', { class: 'word-list' });
 
-  const render = () => {
+  // Show words in pages of 150; more load as you scroll near the bottom, all the way to the last word.
+  const PAGE = 150;
+  let matches: Word[] = [], shown = 0;
+  const more = h('p', { class: 'muted small center' });
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) showMore(); }, { rootMargin: '800px' });
+  const showMore = () => {
+    if (shown >= matches.length) return;
+    const next = matches.slice(shown, shown + PAGE);
+    shown += next.length;
+    more.before(...next.map(row));
+    more.textContent = shown < matches.length ? `Showing ${shown.toLocaleString()} of ${matches.length.toLocaleString()} · scroll for more` : `${matches.length.toLocaleString()} word${matches.length === 1 ? '' : 's'}`;
+  };
+  const render = (keep = false) => {
     const q = stripAccents(search.value.trim().toLowerCase());
     const f = filter.value;
-    const out: Word[] = [];
-    for (const w of words) {
-      if (out.length >= 150) break;
-      if (f !== 'all' && status(w) !== f) continue;
-      if (regFilter.value && w.reg !== regFilter.value) continue;
-      if (q && !stripAccents(w.w).includes(q) && !w.en.toLowerCase().includes(q) && !w.f.some(x => stripAccents(x) === q)) continue;
-      out.push(w);
-    }
-    list.replaceChildren(...out.map(row), out.length >= 150 ? h('p', { class: 'muted small center' }, 'Showing the first 150. Search to narrow it down.') : h('span'));
+    const target = keep ? Math.max(shown, PAGE) : PAGE;
+    matches = words.filter(w =>
+      (f === 'all' || status(w) === f) &&
+      (!regFilter.value || w.reg === regFilter.value) &&
+      (!q || stripAccents(w.w).includes(q) || w.en.toLowerCase().includes(q) || w.f.some(x => stripAccents(x) === q)));
+    shown = 0;
+    list.replaceChildren(more);
+    while (shown < target && shown < matches.length) showMore();
+    if (!matches.length) more.textContent = 'No words match.';
+    io.disconnect(); io.observe(more);
   };
 
   const row = (w: Word) => {
@@ -47,7 +60,7 @@ export async function wordsView(root: HTMLElement) {
       const r = knownRow(w.r, 30);
       await db.cards.put(r);
       cardsByRank.set(w.r, [...(cardsByRank.get(w.r) || []).filter(c => c.type !== 'read'), r]);
-      render();
+      render(true);
     };
     const toggleSkip = async () => {
       const cs = cardsByRank.get(w.r);
@@ -58,7 +71,7 @@ export async function wordsView(root: HTMLElement) {
         const to: 0 | 1 = st === 'skipped' ? 0 : 1;
         for (const c of cs) { c.suspended = to; await db.cards.put(c); }
       }
-      render();
+      render(true);
     };
     return h('div', { class: `word-row ${st}` },
       h('span', { class: 'muted small rank' }, rankLabel(w)),
@@ -71,9 +84,9 @@ export async function wordsView(root: HTMLElement) {
         h('button', { class: 'link small', onclick: toggleSkip }, st === 'skipped' ? 'Unskip' : 'Skip')));
   };
 
-  search.addEventListener('input', render);
-  filter.addEventListener('change', render);
-  regFilter.addEventListener('change', render);
+  search.addEventListener('input', () => render());
+  filter.addEventListener('change', () => render());
+  regFilter.addEventListener('change', () => render());
   mount(root, h('div', { class: 'card' }, h('div', { class: 'row-between filters' }, search, filter, regFilter), list));
   render();
   search.focus();

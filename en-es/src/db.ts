@@ -11,6 +11,7 @@ export interface Word {
   notes: string[];      // e.g. 'Mexican meaning'
   reg?: Register;       // hand-checked register (see scripts/register.csv)
   use?: string;         // usage note shown on the card
+  lit?: string;         // idioms: what the words say word for word (ponerse al día = "to put oneself at the day")
   sp?: string[];        // other accepted spellings (wey for güey)
   f: string[];          // forms merged into this word (tengo, tiene...)
   ex: { es: string; en: string; t: string; id: string }[];  // Tatoeba sentences

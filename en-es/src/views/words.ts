@@ -25,6 +25,7 @@ export async function wordsView(root: HTMLElement) {
     h('option', { value: '' }, 'All words'),
     h('option', { value: 'single' }, 'Single words'),
     h('option', { value: 'phrase' }, 'Phrases'),
+    h('option', { value: 'idiom' }, 'Idioms'),
     (Object.keys(REGISTER_LABEL) as Register[]).map(r => h('option', { value: r }, REGISTER_LABEL[r].replace('⚠️ ', ''))));
   // Order: most common first (the learning order), or alphabetical the Spanish way (ñ after n, accents ignored)
   const sort = h('select', { title: 'Order' },
@@ -60,7 +61,7 @@ export async function wordsView(root: HTMLElement) {
   const fitCheck = (r: HTMLElement) => {
     const en = r.querySelector<HTMLElement>('.en'), btn = r.querySelector<HTMLElement>('.expand');
     if (!en || !btn || r.classList.contains('open')) return;
-    btn.classList.toggle('hidden', en.scrollWidth <= en.clientWidth + 1);
+    btn.classList.toggle('hidden', !en.querySelector('.lit') && en.scrollWidth <= en.clientWidth + 1);   // idioms always have more to show
   };
   let resizeTimer = 0;
   const onResize = () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(() => list.querySelectorAll<HTMLElement>('.word-row').forEach(fitCheck), 150); };
@@ -73,7 +74,7 @@ export async function wordsView(root: HTMLElement) {
     const target = keep ? Math.max(shown, PAGE) : PAGE;
     matches = ordered().filter(w =>
       (f === 'all' || status(w) === f) &&
-      (!regFilter.value || (regFilter.value === 'phrase' ? w.w.includes(' ') : regFilter.value === 'single' ? !w.w.includes(' ') : w.reg === regFilter.value)) &&
+      (!regFilter.value || (regFilter.value === 'phrase' ? w.w.includes(' ') : regFilter.value === 'idiom' ? !!w.lit : regFilter.value === 'single' ? !w.w.includes(' ') : w.reg === regFilter.value)) &&
       (!q || stripAccents(w.w).includes(q) || w.en.toLowerCase().includes(q) || w.f.some(x => stripAccents(x) === q)));
     shown = 0;
     list.replaceChildren(more);
@@ -115,7 +116,7 @@ export async function wordsView(root: HTMLElement) {
       h('span', { class: 'muted small rank' }, rankLabel(w)),
       h('button', { class: 'icon', onclick: () => speak(w.w, false, w) }, '🔊'),
       h('span', { class: 'w' }, w.w, w.d ? ' ' + DIALECT[w.d].flag : ''),
-      h('span', { class: 'en muted' }, w.en),
+      h('span', { class: 'en muted' }, w.en, w.lit ? h('span', { class: 'lit' }, ` · 💡 idiom, literally “${w.lit}”`) : null),
       h('span', { class: `status small ${st}` }, h('span', {}, st === 'known' && read ? `known · ${pct(retrievability(read))}` : st), expand),
       h('span', { class: 'row-actions' },
         st === 'new' ? h('button', { class: 'link small', onclick: markKnown }, 'I know it') : null,

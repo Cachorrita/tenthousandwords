@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { IDIOMS, IDIOM_EN } from './idioms.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LISTS = path.join(here, '../../wordlists');
@@ -88,7 +89,8 @@ export function buildPhrases({ read, SRC, formToLemma, register, dictGloss }) {
     if (NOT_A_PHRASE.has(w) || w.split(' ').every(x => NUMBER.test(x + ' ')) || seen.has(w)) continue;
     seen.add(w);
     const [first, ...rest] = en.split(/;\s+/);
-    list.push({ w, en: EN_FIX.get(w) ?? first, alt: EN_FIX.has(w) ? [] : rest.slice(0, 2), pos, region, tags });
+    const fixed = EN_FIX.get(w) ?? IDIOM_EN[w];
+    list.push({ w, en: fixed ?? first, alt: fixed ? [] : rest.slice(0, 2), pos, region, tags });
   }
   for (const r of parseCsv(path.join(LISTS, 'english_words_multiword_spanish.csv'))) {
     const [, english, w] = r;
@@ -187,7 +189,10 @@ export function buildPhrases({ read, SRC, formToLemma, register, dictGloss }) {
   }
 
   // ---------- register: from the dictionary's notes and the hand-checked words inside the phrase ----------
+  // swear phrases built from words that are only sometimes rude (hostia = communion wafer)
+  const VULGAR = new Set(['la hostia', 'de la hostia', 'qué hostia', 'hostia puta']);
   const registerOf = p => {
+    if (VULGAR.has(p.w)) return 'vulgar';
     const groups = new Set();
     for (const t of p.w.split(' ')) {
       // the word itself first (puta is vulgar), its dictionary form only if it isn't listed (cago → cagar)
@@ -202,6 +207,8 @@ export function buildPhrases({ read, SRC, formToLemma, register, dictGloss }) {
 
   // ---------- records ----------
   const pm = (n, t) => t ? n / t * 1e6 : 0;
+  const missing = Object.keys(IDIOMS).filter(w => !seen.has(w));
+  if (missing.length) console.warn('idioms not in the phrase list:', missing.join(', '));
   return list.map((p, k) => {
     const c = count[k];
     const d = p.region === 'MX' ? 'MX' : p.region === 'ES' ? 'ES' : p.region === 'AR' ? 'AR' : '';
@@ -217,7 +224,7 @@ export function buildPhrases({ read, SRC, formToLemma, register, dictGloss }) {
     const G = (pm(c.all, totals.all) * 2 + pm(c.tat, totals.tat)) / 3;
     return {
       r: ids[p.w], w: p.w, pos: p.pos === 'v' ? 'verb phrase' : 'phrase', en: p.en, alt: p.alt, d, notes: [],
-      ...(reg ? { reg } : {}), f: forms, ex: exs, mx,
+      ...(reg ? { reg } : {}), ...(IDIOMS[p.w] ? { lit: IDIOMS[p.w] } : {}), f: forms, ex: exs, mx,
       _stats: { G, R, D, N },
     };
   });

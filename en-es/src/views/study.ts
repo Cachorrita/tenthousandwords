@@ -121,7 +121,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       prompt = h('div', {},
         h('div', { class: 'english' }, word.en),
         word.alt.length ? h('div', { class: 'muted' }, `also: ${word.alt.join(' · ')}`) : null,
-        h('div', { class: 'muted small' }, [word.pos, word.d ? DIALECT[word.d].word.replace(/word$/, word.pos.includes('phrase') ? 'phrase' : 'word') : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'muted small' }, [word.pos, word.lit ? 'idiom' : '', word.d ? DIALECT[word.d].word.replace(/word$/, word.pos.includes('phrase') ? 'phrase' : 'word') : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
         h('p', { class: 'muted' }, 'How do you say it in Spanish?'));
     } else {
       sentence = pickSentence(word);
@@ -219,11 +219,13 @@ function meaningBlock(word: Word) {
     word.d ? h('span', { class: `chip ${word.d.toLowerCase()}` }, DIALECT[word.d].label) : null,
     word.reg ? h('span', { class: `chip reg-${word.reg}` }, REGISTER_LABEL[word.reg]) : null,
     word.pos ? h('span', { class: 'chip' }, word.pos) : null,
+    word.lit ? h('span', { class: 'chip idiom', title: 'The meaning is not word for word' }, '💡 Idiom') : null,
   ];
   return h('div', { class: 'meaning' },
     h('div', { class: 'english' }, word.en),
     word.alt.length ? h('div', { class: 'muted' }, word.alt.join(' · ')) : null,
     h('div', { class: 'chips' }, chips),
+    word.lit ? h('div', { class: 'literal muted small' }, 'Literally: ', h('i', {}, `“${word.lit}”`)) : null,
     word.use ? h('div', { class: `usage reg-${word.reg ?? 'clean'}` }, word.use) : null);
 }
 

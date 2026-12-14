@@ -108,6 +108,10 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; 
 .word-row .w { font-weight: 600; }
 .word-row .en { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .word-row.open .en { white-space: normal; overflow: visible; }
+.word-row .lit { display: none; font-style: italic; }
+.word-row.open .lit { display: inline; }
+.chip.idiom { border-color: var(--accent, #d9a441); color: var(--accent, #d9a441); }
+.literal { margin-top: 6px; }
 .word-row .status { display: flex; align-items: center; gap: 6px; }
 .word-row .status .expand.hidden { display: none; }
 .word-row .expand { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 6px; padding: 1px 8px; line-height: 1.2; font-size: 14px; cursor: pointer; text-decoration: none; }

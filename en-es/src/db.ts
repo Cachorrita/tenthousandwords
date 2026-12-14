@@ -46,10 +46,16 @@ export const rankLabel = (w: Word) => `#${posOf(w)}`;
 export const variantFlag = () => VARIANTS.find(v => v.id === settings.variant)!.flag;
 export const isOffensive = (w: Word) => w.reg === 'slur' || w.reg === 'vulgar';
 
+export type Pace = 'gentle' | 'standard' | 'fast';
+export const PACES: { id: Pace; label: string; help: string }[] = [
+  { id: 'gentle', label: 'Gentle', help: 'English → Spanish once a word is well remembered (usually after 2–3 reviews). Fill in the sentence after that, once you can produce the word. Fewest reviews.' },
+  { id: 'standard', label: 'Standard', help: 'English → Spanish after you get the reading card right once. Fill in the sentence a review or two later. Most words have all four exercises within about a week.' },
+  { id: 'fast', label: 'Fast', help: 'Every exercise unlocks as soon as you’ve seen the word. The most practice, and the most reviews.' },
+];
 export type CardType = 'read' | 'listen' | 'produce' | 'cloze';
 export const CARD_TYPES: CardType[] = ['read', 'listen', 'produce', 'cloze'];
 export const CARD_LABEL: Record<CardType, string> = {
-  read: 'Read → English', listen: 'Listen → write', produce: 'English → Spanish', cloze: 'Fill in the sentence',
+  read: 'Spanish → English', listen: 'Listen → write', produce: 'English → Spanish', cloze: 'Fill in the sentence',
 };
 
 export interface CardRow {
@@ -98,6 +104,7 @@ export interface Settings {
   skipRio: boolean;
   includeVulgar: boolean;
   types: Record<'listen' | 'produce' | 'cloze', boolean>;
+  pace: Pace;             // how soon English → Spanish and fill-in-the-sentence cards unlock
   voiceURI: string;
   mixVoices: string[];    // downloaded voices that take turns reading the cards
   regionVoices: boolean;  // Mexican words read by a Mexican voice, Spain words by a Spain voice, etc.
@@ -112,7 +119,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, skipMexico: false, skipRio: false, includeVulgar: true,
-  types: { listen: true, produce: true, cloze: true },
+  types: { listen: true, produce: true, cloze: true }, pace: 'standard',
   voiceURI: '', mixVoices: [], regionVoices: true, rate: 0.95, autoplay: true, w: null, placementDone: false, queued: [],
   lastBackup: null, backupSnooze: null,
 };

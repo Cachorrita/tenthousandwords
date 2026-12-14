@@ -1,6 +1,6 @@
 // Settings, voice choice, backup/restore and personal FSRS parameters.
 import { default_w } from 'ts-fsrs';
-import { db, settings, saveSettings, DEFAULT_SETTINGS, VARIANTS } from '../db';
+import { db, settings, saveSettings, DEFAULT_SETTINGS, VARIANTS, PACES, type Pace } from '../db';
 import { makeScheduler } from '../srs';
 import { voicePicker } from './voices';
 import { exportBackup, requestPersistence } from '../backup';
@@ -16,8 +16,25 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
     h('label', { class: 'field' }, h('span', {}, label),
       h('input', { type: 'number', min, max, value: settings[key], onchange: (e: Event) => save({ [key]: Math.max(min, Math.min(max, +(e.target as HTMLInputElement).value || 0)) }) }),
       h('small', { class: 'muted' }, help));
-  const check = (label: string, value: boolean, onchange: (v: boolean) => void, help = '') =>
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: value, onchange: (e: Event) => onchange((e.target as HTMLInputElement).checked) }), h('span', {}, label), help ? h('small', { class: 'muted' }, help) : null);
+  const check = (label: string, value: boolean, onchange: (v: boolean) => void, help: string | Node = '', locked = false) =>
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: value, disabled: locked, onchange: (e: Event) => onchange((e.target as HTMLInputElement).checked) }), h('span', {}, label), help ? h('small', { class: 'muted' }, help) : null);
+
+  // Pace: when English → Spanish and fill-in-the-sentence cards unlock. The help lines follow the choice.
+  const PACE_HELP: Record<Pace, { produce: string; cloze: string }> = {
+    gentle: { produce: 'Unlocks once a word is well remembered, usually after 2–3 correct reviews.', cloze: 'Unlocks once you can produce the word reliably, usually 2–3 weeks in.' },
+    standard: { produce: 'Unlocks after you get the word right once.', cloze: 'Unlocks after a review or two more, alongside English → Spanish.' },
+    fast: { produce: 'Unlocks as soon as you’ve seen the word.', cloze: 'Unlocks as soon as you’ve seen the word.' },
+  };
+  const produceHelp = h('span', {}, PACE_HELP[settings.pace].produce), clozeHelp = h('span', {}, PACE_HELP[settings.pace].cloze);
+  const paceHelp = h('small', { class: 'muted' }, PACES.find(p => p.id === settings.pace)!.help);
+  const pace = h('select', {
+    onchange: async (e: Event) => {
+      const v = (e.target as HTMLSelectElement).value as Pace;
+      await save({ pace: v });
+      produceHelp.textContent = PACE_HELP[v].produce; clozeHelp.textContent = PACE_HELP[v].cloze;
+      paceHelp.textContent = PACES.find(p => p.id === v)!.help;
+    },
+  }, PACES.map(p => h('option', { value: p.id, selected: p.id === settings.pace }, p.label + (p.id === 'standard' ? ' (recommended)' : ''))));
 
   const retention = h('input', { type: 'range', min: 0.8, max: 0.97, step: 0.01, value: settings.retention });
   const retLabel = h('span', {}, `${Math.round(settings.retention * 100)}%`);
@@ -89,10 +106,12 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
     ),
     h('div', { class: 'card form' },
       h('h3', {}, 'Exercises'),
-      h('p', { class: 'muted small' }, 'Reading cards are always on. The others unlock for each word as you learn it.'),
-      check('Listen → write', settings.types.listen, v => save({ types: { ...settings.types, listen: v } })),
-      check('English → Spanish', settings.types.produce, v => save({ types: { ...settings.types, produce: v } }), 'Unlocks once you’ve remembered a word for about 3 days.'),
-      check('Fill in the sentence', settings.types.cloze, v => save({ types: { ...settings.types, cloze: v } }), 'Unlocks once you can produce the word for about a week.'),
+      h('p', { class: 'muted small' }, 'Every word starts with Spanish → English (you see the Spanish and recall the meaning), which is always on. The others unlock for each word as you learn it.'),
+      check('Spanish → English', true, () => {}, 'Always on: it’s how every word starts.', true),
+      check('Listen → write', settings.types.listen, v => save({ types: { ...settings.types, listen: v } }), 'Starts as soon as you meet a word.'),
+      check('English → Spanish', settings.types.produce, v => save({ types: { ...settings.types, produce: v } }), produceHelp),
+      check('Fill in the sentence', settings.types.cloze, v => save({ types: { ...settings.types, cloze: v } }), clozeHelp),
+      h('label', { class: 'field' }, h('span', {}, 'Pace'), pace, paceHelp),
     ),
     h('div', { class: 'card form' },
       h('h3', {}, 'Audio'),

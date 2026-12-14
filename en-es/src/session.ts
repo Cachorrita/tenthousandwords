@@ -85,25 +85,35 @@ export async function buildQueue(now = Date.now()): Promise<QueueItem[]> {
   return out;
 }
 
-/** Create the first cards for a word you just met. */
+const hasSentence = (w: Word) => w.ex.length > 0 || w.mx.length > 0;
+
+/** Create the first cards for a word you just met. (Fast pace: every exercise at once; they come up from the next session.) */
 export async function introduceWord(word: Word, now = Date.now()) {
   const rows = [newRow(word.r, 'read', now)];
   if (settings.types.listen) rows.push(newRow(word.r, 'listen', now));
-  await db.cards.bulkPut(rows);
+  const later: CardRow[] = [];
+  if (settings.pace === 'fast') {
+    if (settings.types.produce) later.push(newRow(word.r, 'produce', now));
+    if (settings.types.cloze && hasSentence(word)) later.push(newRow(word.r, 'cloze', now));
+  }
+  await db.cards.bulkPut([...rows, ...later]);
   return rows;
 }
 
-/** After a successful review, unlock the next exercise types for that word. Returns newly created rows. */
+/** After a successful review, unlock the next exercise types for that word (see PACES in db.ts). Returns newly created rows.
+ *  Stability = days until recall drops to 90%. A first "Good" gives about 2–3 days. */
 export async function unlockAfter(row: CardRow, now = Date.now()) {
   if (row.state !== State.Review) return [];
   const word = byRank.get(row.rank);
   if (!word) return [];
+  const pace = settings.pace;
   const want: CardType[] = [];
   if (row.type === 'read') {
     if (settings.types.listen) want.push('listen');
-    if (settings.types.produce && row.stability >= 3) want.push('produce');
+    if (settings.types.produce && (pace !== 'gentle' || row.stability >= 3)) want.push('produce');
+    if (settings.types.cloze && hasSentence(word) && (pace === 'fast' || (pace === 'standard' && row.stability >= 3))) want.push('cloze');
   }
-  if (row.type === 'produce' && settings.types.cloze && row.stability >= 7 && (word.ex.length || word.mx.length)) want.push('cloze');
+  if (row.type === 'produce' && settings.types.cloze && row.stability >= 7 && hasSentence(word)) want.push('cloze');
   const created: CardRow[] = [];
   for (const t of want) {
     const id = `${row.rank}:${t}`;

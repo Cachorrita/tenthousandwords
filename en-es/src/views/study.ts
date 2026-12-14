@@ -109,7 +109,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
     const input = h('input', { class: 'answer', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, placeholder: 'Escribe en español…', lang: 'es' });
     const note = h('p', { class: 'note' });
     let hintUsed = false;
-    let prompt: Node, target = word.w, sentence: { es: string; en?: string; t: string } | null = null;
+    let prompt: Node, target = word.w, sentence: { es: string; en?: string; t: string; c?: string } | null = null;
 
     if (row.type === 'listen') {
       prompt = h('div', { class: 'listen' },
@@ -162,7 +162,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
     onKeys(e => { if (e.key === ' ' && e.ctrlKey && row.type === 'listen') { e.preventDefault(); speak(word.w, false, word); } });
   }
 
-  function showResult(row: CardRow, word: Word, raw: string, target: string, result: GradeResult, ms: number, sentence: { es: string; en?: string; t: string } | null) {
+  function showResult(row: CardRow, word: Word, raw: string, target: string, result: GradeResult, ms: number, sentence: { es: string; en?: string; t: string; c?: string } | null) {
     let rating = result.rating;
     const cls = rating === Rating.Again ? 'again' : rating === Rating.Hard ? 'hard' : 'good';
     const commit = () => finishCard(row, rating, ms, raw, result.verdict);
@@ -180,6 +180,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       h('div', { class: `verdict ${cls}` }, result.message),
       diff,
       sentence ? h('div', { class: 'sentence done' }, sentence.es) : null,
+      sentence ? h('div', { class: 'muted center' }, sentence.en ?? (sentence.c === 'AR' ? '(from an Argentine film)' : sentence.c === 'ES' ? '(from a Spanish film)' : '(from a Mexican film)')) : null,
       wordBlock(word, false),
       meaningBlock(word),
       row.type !== 'cloze' ? examplesBlock(word) : null,
@@ -256,7 +257,7 @@ function previewInterval(row: CardRow, grade: Grade) {
   return intervalText(review(row, grade, now, { ms: 0 }).updated.due - now);
 }
 
-function pickSentence(word: Word): { es: string; en?: string; t: string } {
+function pickSentence(word: Word): { es: string; en?: string; t: string; c?: string } {
   const pool = [...word.ex, ...word.mx.map(m => ({ ...m, en: undefined }))];
   // favour translated sentences, but mix in film lines
   const withEn = word.ex.length && Math.random() < 0.7 ? word.ex : pool;

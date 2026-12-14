@@ -41,6 +41,7 @@ export async function homeView(root: HTMLElement, go: (route: string) => void) {
       h('div', { class: 'big-numbers' },
         h('div', {}, h('div', { class: 'num' }, String(ov.due)), h('div', { class: 'muted' }, 'reviews due')),
         h('div', {}, h('div', { class: 'num' }, String(ov.newLeft)), h('div', { class: 'muted' }, 'new words left today'))),
+      ov.queued ? h('p', { class: 'muted small' }, `Includes ${ov.queued} word${ov.queued === 1 ? '' : 's'} you picked on the Words page. They come first.`) : null,
       ov.dueTotal > ov.due ? h('p', { class: 'muted small' }, `${ov.dueTotal - ov.due} more are due but over today’s review limit.`) : null,
       h('div', { class: 'actions' },
         h('button', { class: 'btn primary big', disabled: total === 0, onclick: () => go('study') }, total ? 'Start studying' : 'All done for today 🎉')),

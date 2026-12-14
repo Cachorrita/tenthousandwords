@@ -129,6 +129,9 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; 
 @media (max-width: 560px) {
   .word-row { grid-template-columns: 3.4em 2em 1fr auto; }
   .word-row .en, .word-row .status { display: none; }
+  .word-row .row-actions { flex-wrap: wrap; justify-content: flex-end; gap: 2px 10px; }
+  .word-row .row-actions button { white-space: nowrap; }
+  .word-row.picked .w::after { content: ' ★'; color: var(--accent); }   /* the status column is hidden on phones */
   .word.big { font-size: 2.1em; }
   .nav { gap: 12px; font-size: .92em; }
   .voice { flex-wrap: wrap; }

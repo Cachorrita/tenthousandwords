@@ -1,7 +1,7 @@
 // Builds a study session: due reviews (most-likely-forgotten first) mixed with new words in rank order,
 // and handles cards that come back later in the same session (learning steps).
 import { State } from 'ts-fsrs';
-import { db, settings, words, byRank, dayStart, type CardRow, type CardType, type Word, isOffensive } from './db';
+import { db, settings, saveSettings, words, byRank, dayStart, type CardRow, type CardType, type Word, isOffensive } from './db';
 import { newRow, retrievability } from './srs';
 
 export type QueueItem =
@@ -35,9 +35,19 @@ export async function dueCards(now = Date.now()) {
   return rows.filter(r => { const w = byRank.get(r.rank); return w && !regionSkipped(w) && (r.type !== 'cloze' || w.ex.length || w.mx.length); });
 }
 
+/** Words you picked on the Words page that you haven't started yet, in the order you picked them. */
+export async function queuedWords() {
+  if (!settings.queued.length) return [];
+  const started = new Set((await db.cards.orderBy('rank').uniqueKeys()) as number[]);
+  const left = settings.queued.filter(r => byRank.has(r) && !started.has(r));
+  if (left.length !== settings.queued.length) await saveSettings({ queued: left });   // tidy up words already started
+  return left.map(r => byRank.get(r)!);
+}
+
 export async function nextNewWords(n: number) {
   if (n <= 0) return [];
   const started = new Set((await db.cards.orderBy('rank').uniqueKeys()) as number[]);
+  for (const r of settings.queued) started.add(r);   // picked words come separately
   const out: Word[] = [];
   for (const w of words) {
     if (out.length >= n) break;
@@ -47,10 +57,11 @@ export async function nextNewWords(n: number) {
 }
 
 export async function overview(now = Date.now()) {
-  const [due, today] = await Promise.all([dueCards(now), todayCounts(now)]);
-  const newLeft = Math.max(0, settings.newPerDay - today.introduced);
+  const [due, today, queued] = await Promise.all([dueCards(now), todayCounts(now), queuedWords()]);
+  // words you picked yourself are always taught, even past the daily limit
+  const newLeft = Math.max(0, settings.newPerDay - today.introduced, queued.length);
   const reviewsLeft = Math.max(0, settings.maxReviews - today.reviews);
-  return { due: Math.min(due.length, reviewsLeft), dueTotal: due.length, newLeft, today };
+  return { due: Math.min(due.length, reviewsLeft), dueTotal: due.length, newLeft, queued: queued.length, today };
 }
 
 export async function buildQueue(now = Date.now()): Promise<QueueItem[]> {
@@ -62,9 +73,11 @@ export async function buildQueue(now = Date.now()): Promise<QueueItem[]> {
   const reviews = due.filter(r => r.state === State.Review).sort((a, b) => retrievability(a, now) - retrievability(b, now));
   const fresh = due.filter(r => r.state === State.New).sort((a, b) => a.rank - b.rank);
   const reviewItems: QueueItem[] = [...learning, ...reviews, ...fresh].slice(0, Math.max(reviewsLeft, learning.length)).map(row => ({ kind: 'card', row }));
-  const newItems: QueueItem[] = (await nextNewWords(newLeft)).map(word => ({ kind: 'intro', word }));
-  // Mix: a new word after every 3 reviews.
+  const picked = await queuedWords();
+  const newItems: QueueItem[] = [...picked, ...(await nextNewWords(newLeft - picked.length))].map(word => ({ kind: 'intro', word }));
+  // Mix: a new word after every 3 reviews (words you picked come straight away).
   const out: QueueItem[] = [];
+  for (let i = 0; i < picked.length; i++) out.push(newItems.shift()!);
   while (reviewItems.length || newItems.length) {
     for (let i = 0; i < 3 && reviewItems.length; i++) out.push(reviewItems.shift()!);
     if (newItems.length) out.push(newItems.shift()!);

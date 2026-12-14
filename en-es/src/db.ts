@@ -105,6 +105,7 @@ export interface Settings {
   autoplay: boolean;
   w: number[] | null;   // personal FSRS parameters from the optimizer
   placementDone: boolean;
+  queued: number[];       // words picked on the Words page to learn next (ids, in the order picked)
   lastBackup: number | null;    // when a backup file was last exported
   backupSnooze: number | null;  // "remind me later" until this time
 }
@@ -112,7 +113,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, skipMexico: false, skipRio: false, includeVulgar: true,
   types: { listen: true, produce: true, cloze: true },
-  voiceURI: '', mixVoices: [], regionVoices: true, rate: 0.95, autoplay: true, w: null, placementDone: false,
+  voiceURI: '', mixVoices: [], regionVoices: true, rate: 0.95, autoplay: true, w: null, placementDone: false, queued: [],
   lastBackup: null, backupSnooze: null,
 };
 

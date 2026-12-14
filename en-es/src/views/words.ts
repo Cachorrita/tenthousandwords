@@ -1,6 +1,6 @@
 // Browse/search the words and phrases, see your status, mark words as known or skip them.
 import { State } from 'ts-fsrs';
-import { db, words, REGISTER_LABEL, rankLabel, DIALECT, type CardRow, type Register, type Word } from '../db';
+import { db, settings, saveSettings, words, REGISTER_LABEL, rankLabel, DIALECT, type CardRow, type Register, type Word } from '../db';
 import { knownRow, retrievability } from '../srs';
 import { stripAccents } from '../grading';
 import { speak } from '../speech';
@@ -20,7 +20,7 @@ export async function wordsView(root: HTMLElement) {
   };
 
   const search = h('input', { type: 'search', placeholder: 'Search…', title: 'Search Spanish or English', class: 'search' });
-  const filter = h('select', { title: 'Status' }, ['all', 'new', 'learning', 'known', 'skipped'].map(v => h('option', { value: v }, v[0].toUpperCase() + v.slice(1))));
+  const filter = h('select', { title: 'Status' }, ['all', 'new', 'picked', 'learning', 'known', 'skipped'].map(v => h('option', { value: v }, v === 'picked' ? 'Study next' : v[0].toUpperCase() + v.slice(1))));
   const regFilter = h('select', { title: 'Register' },
     h('option', { value: '' }, 'All words'),
     h('option', { value: 'single' }, 'Single words'),
@@ -73,7 +73,7 @@ export async function wordsView(root: HTMLElement) {
     const f = filter.value;
     const target = keep ? Math.max(shown, PAGE) : PAGE;
     matches = ordered().filter(w =>
-      (f === 'all' || status(w) === f) &&
+      (f === 'all' || (f === 'picked' ? status(w) === 'new' && settings.queued.includes(w.r) : status(w) === f)) &&
       (!regFilter.value || (regFilter.value === 'phrase' ? w.w.includes(' ') : regFilter.value === 'idiom' ? !!w.lit : regFilter.value === 'single' ? !w.w.includes(' ') : w.reg === regFilter.value)) &&
       (!q || stripAccents(w.w).includes(q) || w.en.toLowerCase().includes(q) || w.f.some(x => stripAccents(x) === q)));
     shown = 0;
@@ -103,6 +103,12 @@ export async function wordsView(root: HTMLElement) {
       }
       render(true);
     };
+    // put a new word at the front of the study queue (or take it out again)
+    const picked = st === 'new' && settings.queued.includes(w.r);
+    const togglePick = async () => {
+      await saveSettings({ queued: picked ? settings.queued.filter(r => r !== w.r) : [...settings.queued, w.r] });
+      render(true);
+    };
     const expand: HTMLButtonElement = h('button', {
       class: 'expand hidden', title: 'Show the full meaning', 'aria-expanded': 'false',
       onclick: () => {
@@ -112,13 +118,14 @@ export async function wordsView(root: HTMLElement) {
         expand.setAttribute('aria-expanded', String(open));
       },
     }, '▾');
-    const rowEl = h('div', { class: `word-row ${st}` },
+    const rowEl = h('div', { class: `word-row ${st}${picked ? ' picked' : ''}` },
       h('span', { class: 'muted small rank' }, rankLabel(w)),
       h('button', { class: 'icon', onclick: () => speak(w.w, false, w) }, '🔊'),
       h('span', { class: 'w' }, w.w, w.d ? ' ' + DIALECT[w.d].flag : ''),
       h('span', { class: 'en muted' }, w.en, w.lit ? h('span', { class: 'lit' }, ` · 💡 idiom, literally “${w.lit}”`) : null),
-      h('span', { class: `status small ${st}` }, h('span', {}, st === 'known' && read ? `known · ${pct(retrievability(read))}` : st), expand),
+      h('span', { class: `status small ${st}` }, h('span', {}, st === 'known' && read ? `known · ${pct(retrievability(read))}` : picked ? '★ next up' : st), expand),
       h('span', { class: 'row-actions' },
+        st === 'new' ? h('button', { class: 'link small', title: picked ? 'Take it out of the study queue' : 'Learn this word in your next study session', onclick: togglePick }, picked ? 'Unpick' : 'Study next') : null,
         st === 'new' ? h('button', { class: 'link small', onclick: markKnown }, 'I know it') : null,
         h('button', { class: 'link small', onclick: toggleSkip }, st === 'skipped' ? 'Unskip' : 'Skip')));
     return rowEl;

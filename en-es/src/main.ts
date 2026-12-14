@@ -13,7 +13,8 @@ import { settingsView } from './views/settings';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const NAV: [string, string][] = [['home', 'Study'], ['words', 'Words'], ['stats', 'Progress'], ['settings', 'Settings']];
 const nav = h('nav', { class: 'nav' },
-  h('span', { class: 'brand' }, 'Español ', h('span', { class: 'brand-flag' }, '🇲🇽')),
+  // back to the Ten Thousand Words start page (one folder up from this course)
+  h('a', { class: 'brand', href: '../', title: 'Back to Ten Thousand Words' }, h('span', { class: 'back' }, '←'), ' Español ', h('span', { class: 'brand-flag' }, '🇲🇽')),
   NAV.map(([route, label]) => h('a', { href: `#${route}`, 'data-route': route }, label)));
 const main = h('main', {});
 mount(app, nav, main);

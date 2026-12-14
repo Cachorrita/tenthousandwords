@@ -15,7 +15,9 @@ main { display: flex; flex-direction: column; gap: 14px; }
 
 .nav { display: flex; align-items: center; gap: 18px; padding: 8px 2px 16px; }
 .nav.hidden { display: none; }
-.nav .brand { font-weight: 700; margin-right: auto; white-space: nowrap; }
+.nav .brand { font-weight: 700; margin-right: auto; white-space: nowrap; color: var(--ink); }
+.nav .brand .back { color: var(--accent); margin-right: 2px; }
+.nav .brand:hover .back { margin-right: 6px; margin-left: -4px; }
 .nav a { color: var(--muted); text-decoration: none; font-weight: 500; }
 .nav a.active { color: var(--ink); border-bottom: 2px solid var(--accent); }
 

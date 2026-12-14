@@ -2,27 +2,47 @@
 import Dexie, { type Table } from 'dexie';
 
 export interface Word {
-  r: number;            // frequency rank (Mexico-weighted)
+  r: number;            // id: frequency rank in the original (Mexico-weighted) list; extra words 20001+
   w: string;            // dictionary form (verbs: infinitive)
   pos: string;
   en: string;           // main English meaning
   alt: string[];        // other meanings
-  d: '' | 'MX' | 'ES';  // Mexican / mostly-Spain word
+  d: '' | Dialect;      // regional word (Mexican / mostly Spain / Rioplatense)
   notes: string[];      // e.g. 'Mexican meaning'
   reg?: Register;       // hand-checked register (see scripts/register.csv)
   use?: string;         // usage note shown on the card
   sp?: string[];        // other accepted spellings (wey for güey)
   f: string[];          // forms merged into this word (tengo, tiene...)
   ex: { es: string; en: string; t: string; id: string }[];  // Tatoeba sentences
-  mx: { es: string; t: string }[];                         // Mexican film lines
+  mx: { es: string; t: string; c?: 'AR' }[];               // film lines (Mexican, or Argentine when c = 'AR')
+  o?: number[];         // learning-order position for each variant: [mx, neutral, es, ar]
 }
+
+export type Dialect = 'MX' | 'ES' | 'AR';
+export const DIALECT: Record<Dialect, { flag: string; label: string; word: string }> = {
+  MX: { flag: '🇲🇽', label: '🇲🇽 Mexican', word: '🇲🇽 Mexican word' },
+  ES: { flag: '🇪🇸', label: '🇪🇸 Mostly Spain', word: '🇪🇸 Mostly Spain' },
+  AR: { flag: '🇦🇷', label: '🇦🇷 Rioplatense', word: '🇦🇷 Rioplatense word' },
+};
+
+// Which kind of Spanish to prioritize: reorders the word list by how common each word is there.
+export type Variant = 'neutral' | 'es' | 'mx' | 'ar';
+export const VARIANTS: { id: Variant; flag: string; label: string; help: string }[] = [
+  { id: 'neutral', flag: '🌎', label: 'Prioritize neutral Spanish', help: 'Words common across Mexico, Spain and Argentina come first. Regional words come later.' },
+  { id: 'es', flag: '🇪🇸', label: 'Prioritize Spain Spanish', help: 'Spain’s everyday words (vale, coche, vosotros) move up.' },
+  { id: 'mx', flag: '🇲🇽', label: 'Prioritize Mexican Spanish', help: 'Mexico’s everyday words (güey, ahorita, órale) move up.' },
+  { id: 'ar', flag: '🇦🇷', label: 'Prioritize Rioplatense Spanish (Argentina and Uruguay)', help: 'Vos, che, boludo, laburo and friends move up.' },
+];
+const VARIANT_INDEX: Record<Variant, number> = { mx: 0, neutral: 1, es: 2, ar: 3 };
 
 export type Register = 'slur' | 'vulgar' | 'varies' | 'also-slur' | 'also-vulgar';
 export const REGISTER_LABEL: Record<Register, string> = {
   slur: 'Slur', vulgar: 'Vulgar', varies: '⚠️ Varies by country', 'also-slur': '⚠️ Also a slur', 'also-vulgar': 'Also vulgar slang',
 };
-/** Card label: frequency rank, or "Slang" for the extra Mexican slang words (ids 20001+). */
-export const rankLabel = (w: Word) => (w.r > 20000 ? '🇲🇽 Slang' : `#${w.r}`);
+/** Position in the learning order for the chosen kind of Spanish (1 = learned first). */
+export const posOf = (w: Word) => w.o?.[VARIANT_INDEX[settings.variant]] ?? w.r;
+export const rankLabel = (w: Word) => `#${posOf(w)}`;
+export const variantFlag = () => VARIANTS.find(v => v.id === settings.variant)!.flag;
 export const isOffensive = (w: Word) => w.reg === 'slur' || w.reg === 'vulgar';
 
 export type CardType = 'read' | 'listen' | 'produce' | 'cloze';
@@ -71,6 +91,7 @@ export interface Settings {
   newPerDay: number;
   maxReviews: number;
   retention: number;
+  variant: Variant;
   skipSpain: boolean;
   includeVulgar: boolean;
   types: Record<'listen' | 'produce' | 'cloze', boolean>;
@@ -84,7 +105,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  newPerDay: 15, maxReviews: 200, retention: 0.9, skipSpain: true, includeVulgar: true,
+  newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, includeVulgar: true,
   types: { listen: true, produce: true, cloze: true },
   voiceURI: '', rate: 0.95, autoplay: true, w: null, placementDone: false,
   lastBackup: null, backupSnooze: null,
@@ -115,6 +136,7 @@ export async function loadSettings() {
 export async function saveSettings(patch: Partial<Settings>) {
   settings = { ...settings, ...patch };
   await db.meta.put({ key: 'settings', value: settings });
+  if (patch.variant) applyOrder();
 }
 
 // ---- word list ----
@@ -128,6 +150,7 @@ const glossKeys = (w: Word) => [w.en, ...w.alt].flatMap(g => g.split(/[;,/]\s*/)
 export async function loadWords() {
   const res = await fetch(`${import.meta.env.BASE_URL}data/words.json`);
   words = await res.json();
+  applyOrder();
   for (const w of words) {
     byRank.set(w.r, w);
     realWords.add(w.w);
@@ -135,6 +158,9 @@ export async function loadWords() {
     for (const k of glossKeys(w)) { if (!byEnglish.has(k)) byEnglish.set(k, []); byEnglish.get(k)!.push(w); }
   }
 }
+/** Sort the word list into the learning order of the chosen kind of Spanish. */
+export function applyOrder() { words.sort((a, b) => posOf(a) - posOf(b)); }
+
 export function synonymsOf(word: Word): Word[] {
   const out = new Set<Word>();
   for (const k of glossKeys(word)) for (const o of byEnglish.get(k) || []) if (o !== word) out.add(o);

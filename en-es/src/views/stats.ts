@@ -1,6 +1,6 @@
 // Progress: coverage of the most common words, retention, review history and upcoming workload.
 import { State } from 'ts-fsrs';
-import { db, dayStart, settings, DAY, CARD_TYPES, CARD_LABEL } from '../db';
+import { db, dayStart, settings, DAY, CARD_TYPES, CARD_LABEL, byRank, posOf } from '../db';
 import { h, mount, onKeys, pct } from '../ui';
 
 export async function statsView(root: HTMLElement) {
@@ -12,7 +12,7 @@ export async function statsView(root: HTMLElement) {
   const solid = read.filter(c => c.state === State.Review && c.stability >= 21).length;
 
   const coverage = [500, 1000, 2000, 5000, 10000].map(n => {
-    let k = 0; for (const r of knownRanks) if (r <= n) k++;
+    let k = 0; for (const r of knownRanks) { const w = byRank.get(r); if (w && posOf(w) <= n) k++; }
     return { n, k, p: k / n };
   });
 

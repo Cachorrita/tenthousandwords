@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXTRA_WORDS, EXTRA_SPELLINGS } from './extra-words.mjs';
+import { EXTRA_WORDS, EXTRA_SPELLINGS, RIO_WORDS, VOS_FORMS } from './extra-words.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
 const SRC = path.join(ROOT, 'data-src');
@@ -220,16 +220,23 @@ const out = words.map(x => {
 });
 const usable = out.filter(o => o.en).slice(0, 10000);
 
-// ---------- extra Mexican slang (fixed ids from 20001, placed in the learning order) ----------
+// ---------- extra words: Mexican slang (ids 20001+) and Rioplatense (20101+) ----------
 {
-  const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\const usable = out.filter(o => o.en).slice(0, 10000);');
+  const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, m => '\\' + m);
   const tatoebaLines = read('sentences.tsv').split(/\r?\n/).map(l => l.split('\t')).filter(c => c[1]);
-  const filmLines = [];
+  const filmLines = { Mexico: [], Argentina: [] };
   for (const file of fs.readdirSync(path.join(SRC, 'activ', 'plain'))) {
-    if (!file.includes('_Mexico_')) continue;
-    for (const raw of fs.readFileSync(path.join(SRC, 'activ', 'plain', file), 'utf8').split(/(?<=[.?!])\s+(?=[^.?!])/)) filmLines.push(raw);
+    const c = file.split('_')[1]; if (!filmLines[c]) continue;
+    for (const raw of fs.readFileSync(path.join(SRC, 'activ', 'plain', file), 'utf8').split(/(?<=[.?!])\s+(?=[^.?!])/)) filmLines[c].push(raw);
   }
-  const rankOfToken = t => { const ls = formToLemma.get(t); return ls ? Math.min(...[...ls].map(l => rankOf.get(l))) : 12000; };
+  // vos verb forms (sos, tenés, querés…) count as forms of their verbs
+  for (const [v, fs_] of Object.entries(VOS_FORMS)) {
+    const o = usable.find(o => o.w === v); if (!o) { console.warn('vos: no verb', v); continue; }
+    for (const x of fs_) { if (!o.f.includes(x)) o.f.push(x); if (!formToLemma.has(x)) formToLemma.set(x, new Set()); formToLemma.get(x).add(v); }
+  }
+  for (const x of EXTRA_WORDS) for (const v of [x.w, ...x.f]) { if (!formToLemma.has(v)) formToLemma.set(v, new Set()); formToLemma.get(v).add(x.w); }
+  const rankOfLemma = l => rankOf.get(l) ?? 12000;
+  const rankOfToken = t => { const ls = formToLemma.get(t); return ls ? Math.min(...[...ls].map(rankOfLemma)) : 12000; };
   const byW = new Map(usable.map(o => [o.w, o]));
   for (const x of EXTRA_WORDS) {
     const forms = [x.w, ...x.f];
@@ -237,12 +244,13 @@ const usable = out.filter(o => o.en).slice(0, 10000);
     const ex = [];
     for (const [en, es] of tatoebaLines) {
       const n = es.split(/\s+/).length, m = es.match(re);
-      if (!m || n < 3 || n > 14 || /\b(vosotros|vosotras|vuestr[oa]s?|os)\b/i.test(es)) continue;
+      if (!m || n < 3 || n > 14 || /\b(vosotros|vosotras|vuestr[oa]s?|os)\b/i.test(es) || (x.only && !x.only.test(es))) continue;
       const others = (es.toLowerCase().match(/[a-záéíóúüñ]+/g) || []).filter(t => t !== m[2].toLowerCase()).map(rankOfToken);
       ex.push({ es, en, t: m[2], s: Math.log10(Math.max(0, ...others) + 10) * 3 + Math.abs(n - 7) * 0.25, id: '' });
     }
     const mx = [];
-    for (const raw of filmLines) {
+    for (const raw of filmLines[x.country]) {
+      if (x.only && !x.only.test(raw)) continue;
       if (/['"]/.test(raw) || /\b[A-Z]{2,}\b/.test(raw) || /\w(áis|éis)\b/.test(raw)) continue;
       const tokens = raw.toLowerCase().match(/[a-záéíóúüñ]+/g) || [];
       if (tokens.length < 4 || tokens.length > 12) continue;
@@ -250,7 +258,7 @@ const usable = out.filter(o => o.en).slice(0, 10000);
       if (!hit || tokens.some(t => t !== hit && !formToLemma.has(t))) continue;
       let es = raw.replace(/\s+([,.;:!?…])/g, '$1').replace(/([¿¡])\s+/g, '$1').replace(/\s+/g, ' ').trim();
       es = es.charAt(0).toUpperCase() + es.slice(1);
-      if (!mx.some(m => m.es === es)) mx.push({ es, t: hit, s: Math.log10(Math.max(...tokens.filter(t => t !== hit).map(rankOfToken)) + 10) * 3 + Math.abs(tokens.length - 7) * 0.25 });
+      if (!mx.some(m => m.es === es)) mx.push({ es, t: hit, ...(x.country === 'Argentina' ? { c: 'AR' } : {}), s: Math.log10(Math.max(...tokens.filter(t => t !== hit).map(rankOfToken)) + 10) * 3 + Math.abs(tokens.length - 7) * 0.25 });
     }
     // take the form away from the word it had been merged into
     const from = x.split && byW.get(x.split);
@@ -262,16 +270,59 @@ const usable = out.filter(o => o.en).slice(0, 10000);
       from.mx = from.mx.filter(e => keep.has(e.t.toLowerCase()));
     }
     const rec = {
-      r: x.id, w: x.w, pos: x.pos, en: x.en, alt: [], d: 'MX', notes: ['Mexican meaning'],
+      r: x.id, w: x.w, pos: x.pos, en: x.en, alt: [], d: x.d, notes: x.d === 'MX' ? ['Mexican meaning'] : [],
       ...(x.reg ? { reg: x.reg } : {}), ...(x.use ? { use: x.use } : {}), ...(x.sp ? { sp: x.sp } : {}),
       f: x.f, ex: ex.sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, en, t, id }) => ({ es, en, t, id })),
-      mx: mx.sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, t }) => ({ es, t })),
+      mx: mx.sort((a, b) => a.s - b.s).slice(0, 3).map(({ s, ...m }) => m),
     };
-    const at = usable.findIndex(o => o.r < 20000 && o.r > x.after);
+    const at = x.after >= 99999 ? -1 : usable.findIndex(o => o.r < 20000 && o.r > x.after);
     usable.splice(at < 0 ? usable.length : at, 0, rec);
     console.log(`extra: ${x.w} (${x.reg || 'clean'}) after #${x.after}: ${rec.ex.length} sentences, ${rec.mx.length} film lines`);
   }
   for (const [w, sp] of Object.entries(EXTRA_SPELLINGS)) { const o = usable.find(o => o.w === w); if (o) o.sp = sp; }
+  for (const w of RIO_WORDS) { const o = usable.find(o => o.w === w); if (o) o.d = 'AR'; else console.warn('rio: missing', w); }
+}
+
+// ---------- learning order for each kind of Spanish ----------
+// o = [Mexican, neutral, Spain, Rioplatense] positions. Mexican is the list's own order (built by build-wordlist.mjs).
+// Neutral takes the middle of the three regional scores. The regional ones mix the general subtitle frequency (OpenSubtitles) with that region's film dialogue (ACTIV-ES),
+// and push words that belong to another region further down.
+{
+  const gen = new Map();
+  for (const line of read('es_50k.txt').split(/\r?\n/)) { const [w, c] = line.trim().split(' '); if (w && c) gen.set(w.toLowerCase(), (gen.get(w.toLowerCase()) || 0) + +c); }
+  const genTotal = [...gen.values()].reduce((a, b) => a + b, 0);
+  const DC = JSON.parse(read('dialect_counts.json'));
+  const C = ['Mexico', 'Spain', 'Argentina'], TAG = { Mexico: 'MX', Spain: 'ES', Argentina: 'AR' };
+  const stats = o => {
+    const forms = [...new Set([o.w, ...o.f])];
+    const G = forms.reduce((a, f) => a + (gen.get(f) || 0), 0) / genTotal * 1e6;
+    const R = {}, D = {}, N = {};
+    for (const c of C) {
+      R[c] = forms.reduce((a, f) => a + (DC.counts[c][f] || 0), 0) / DC.totals[c] * 1e6;
+      N[c] = Math.max(0, ...forms.map(f => DC.docs[c][f] || 0));
+      D[c] = N[c] / DC.ndocs[c];
+    }
+    const lean = {};
+    for (const c of C) {
+      const others = C.filter(x => x !== c);
+      lean[c] = o.d === TAG[c] || (N[c] >= 8 && D[c] > 3 * Math.max(...others.map(x => D[x])) && R[c] > 3 * Math.max(...others.map(x => R[x])));
+    }
+    return { G, R, D, N, lean };
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const spread = (s, c) => s.R[c] * Math.min(1, s.N[c] / 12);
+  const regional = (s, c) => {
+    const otherLean = C.filter(x => x !== c && s.lean[x]);
+    let sc = 0.4 * s.G + 0.6 * clamp(spread(s, c), otherLean.length ? 0 : 0.5 * s.G, s.lean[c] ? Infinity : 3 * s.G);
+    if (!s.lean[c]) for (const x of otherLean) sc *= Math.max(0.15, Math.min(1, 1.5 * s.D[c] / Math.max(s.D[x], 1e-9)));
+    return sc;
+  };
+  // neutral = the middle of the three regions: a word has to be common in at least two of them to rank high
+  const neutral = s => C.map(c => regional(s, c)).sort((a, b) => a - b)[1];
+  const S = usable.map(stats);
+  const posOf = scores => { const idx = scores.map((v, i) => i).sort((a, b) => scores[b] - scores[a] || a - b); const p = []; idx.forEach((i, k) => (p[i] = k + 1)); return p; };
+  const pN = posOf(S.map(neutral)), pE = posOf(S.map(s => regional(s, 'Spain'))), pA = posOf(S.map(s => regional(s, 'Argentina')));
+  usable.forEach((o, i) => (o.o = [i + 1, pN[i], pE[i], pA[i]]));
 }
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(usable));

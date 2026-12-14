@@ -11,7 +11,7 @@ export type QueueItem =
 const enabledType = (t: CardType) => t === 'read' || settings.types[t];
 
 export function wordAllowed(w: Word) {
-  if (settings.skipSpain && w.d === 'ES') return false;
+  if (settings.skipSpain && settings.variant !== 'es' && w.d === 'ES') return false;
   if (!settings.includeVulgar && isOffensive(w)) return false;
   return true;
 }

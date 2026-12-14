@@ -1,6 +1,6 @@
 // Placement test: samples words across rank bands to find roughly where your vocabulary runs out,
 // then marks what you clearly know as "known" cards that get occasional spot-checks.
-import { db, words, saveSettings, type Word } from '../db';
+import { db, words, saveSettings, posOf, type Word } from '../db';
 import { knownRow } from '../srs';
 import { wordAllowed } from '../session';
 import { speak } from '../speech';
@@ -16,7 +16,7 @@ export function placementView(root: HTMLElement, done: () => void) {
 
   const sampleBand = (b: number) => {
     const [lo, hi] = BANDS[b];
-    const pool = words.filter(w => w.r >= lo && w.r <= hi && wordAllowed(w));
+    const pool = words.filter(w => posOf(w) >= lo && posOf(w) <= hi && wordAllowed(w));
     const picked: Word[] = [];
     while (picked.length < PER_BAND && pool.length) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     return picked;
@@ -91,7 +91,7 @@ export function placementView(root: HTMLElement, done: () => void) {
     for (const [i, [lo, hi]] of BANDS.entries()) {
       const r = results[i];
       const p = r.tested ? r.known / r.tested : 0;
-      const bandWords = words.filter(w => w.r >= lo && w.r <= hi && wordAllowed(w));
+      const bandWords = words.filter(w => posOf(w) >= lo && posOf(w) <= hi && wordAllowed(w));
       for (const w of bandWords) {
         const testedKnown = r.knownRanks.has(w.r), testedUnknown = r.unknownRanks.has(w.r);
         if (testedUnknown) continue;

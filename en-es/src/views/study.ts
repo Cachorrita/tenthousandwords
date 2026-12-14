@@ -1,6 +1,6 @@
 // The study session: new-word intros and the four exercise types.
 import { Rating, type Grade } from 'ts-fsrs';
-import { byRank, realWords, settings, synonymsOf, CARD_LABEL, type CardRow, type Word, REGISTER_LABEL, rankLabel } from '../db';
+import { byRank, realWords, settings, synonymsOf, CARD_LABEL, type CardRow, type Word, REGISTER_LABEL, rankLabel, DIALECT } from '../db';
 import { gradeAnswer, normalize, diffSegments, type GradeResult } from '../grading';
 import { buildQueue, introduceWord, unlockAfter, Session } from '../session';
 import { commitReview, review, intervalText } from '../srs';
@@ -121,7 +121,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       prompt = h('div', {},
         h('div', { class: 'english' }, word.en),
         word.alt.length ? h('div', { class: 'muted' }, `also: ${word.alt.join(' · ')}`) : null,
-        h('div', { class: 'muted small' }, [word.pos, word.d === 'MX' ? '🇲🇽 Mexican word' : word.d === 'ES' ? '🇪🇸 Mostly Spain' : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'muted small' }, [word.pos, word.d ? DIALECT[word.d].word : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
         h('p', { class: 'muted' }, 'How do you say it in Spanish?'));
     } else {
       sentence = pickSentence(word);
@@ -216,8 +216,7 @@ function wordBlock(word: Word, big: boolean) {
 
 function meaningBlock(word: Word) {
   const chips = [
-    word.d === 'MX' ? h('span', { class: 'chip mx' }, '🇲🇽 Mexican') : null,
-    word.d === 'ES' ? h('span', { class: 'chip es' }, '🇪🇸 Mostly Spain') : null,
+    word.d ? h('span', { class: `chip ${word.d.toLowerCase()}` }, DIALECT[word.d].label) : null,
     word.reg ? h('span', { class: `chip reg-${word.reg}` }, REGISTER_LABEL[word.reg]) : null,
     word.pos ? h('span', { class: 'chip' }, word.pos) : null,
   ];
@@ -237,7 +236,7 @@ function examplesBlock(word: Word) {
       h('div', {}, h('div', {}, ex.es), h('div', { class: 'muted' }, ex.en))) : null,
     mx ? h('div', { class: 'example' },
       h('button', { class: 'icon', onclick: () => speak(mx.es) }, '🔊'),
-      h('div', {}, h('div', {}, mx.es), h('div', { class: 'muted small' }, 'From a Mexican film'))) : null);
+      h('div', {}, h('div', {}, mx.es), h('div', { class: 'muted small' }, mx.c === 'AR' ? 'From an Argentine film' : 'From a Mexican film'))) : null);
 }
 
 function formsBlock(word: Word) {

@@ -1,5 +1,5 @@
 import './style.css';
-import { loadSettings, loadWords, settings } from './db';
+import { loadSettings, loadWords, settings, variantFlag } from './db';
 import { makeScheduler } from './srs';
 import { warmUp } from './speech';
 import { h, mount, onKeys } from './ui';
@@ -13,7 +13,7 @@ import { settingsView } from './views/settings';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const NAV: [string, string][] = [['home', 'Study'], ['words', 'Words'], ['stats', 'Progress'], ['settings', 'Settings']];
 const nav = h('nav', { class: 'nav' },
-  h('span', { class: 'brand' }, 'Español 🇲🇽'),
+  h('span', { class: 'brand' }, 'Español ', h('span', { class: 'brand-flag' }, '🇲🇽')),
   NAV.map(([route, label]) => h('a', { href: `#${route}`, 'data-route': route }, label)));
 const main = h('main', {});
 mount(app, nav, main);
@@ -23,6 +23,7 @@ const go = (route: string) => { location.hash = route; };
 async function render() {
   onKeys(null);
   const route = location.hash.slice(1) || 'home';
+  nav.querySelector('.brand-flag')!.textContent = variantFlag();
   for (const a of nav.querySelectorAll('a')) a.classList.toggle('active', a.dataset.route === route || (route === 'study' && a.dataset.route === 'home'));
   nav.classList.toggle('hidden', route === 'study' || route === 'placement');
   switch (route) {

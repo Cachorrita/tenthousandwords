@@ -1,6 +1,6 @@
 // Settings, voice choice, backup/restore and personal FSRS parameters.
 import { default_w } from 'ts-fsrs';
-import { db, settings, saveSettings, DEFAULT_SETTINGS } from '../db';
+import { db, settings, saveSettings, DEFAULT_SETTINGS, VARIANTS } from '../db';
 import { makeScheduler } from '../srs';
 import { voicePicker } from './voices';
 import { exportBackup, requestPersistence } from '../backup';
@@ -65,14 +65,23 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
     await db.delete(); location.reload();
   };
 
+  const variantCard = h('div', { class: 'card form' },
+    h('h3', {}, 'Which Spanish?'),
+    h('p', { class: 'muted small' }, 'Reorders the word list by how common each word is in that region, so you learn its everyday words first. Words you’ve already started keep their progress.'),
+    VARIANTS.map(v => h('label', { class: 'check radio' },
+      h('input', { type: 'radio', name: 'variant', value: v.id, checked: settings.variant === v.id,
+        onchange: async () => { await save({ variant: v.id }); document.querySelector('.brand-flag')!.textContent = v.flag; const y = scrollY; await settingsView(root, refresh); scrollTo(0, y); } }),
+      h('span', {}, `${v.flag} ${v.label}`), h('small', { class: 'muted' }, v.help))));
+
   mount(root,
+    variantCard,
     h('div', { class: 'card form' },
       h('div', { class: 'row-between' }, h('h3', {}, 'Daily study'), status),
       num('New words per day', 'newPerDay', 0, 100, 'Each new word adds roughly 5–8 reviews over the following weeks.'),
       num('Maximum reviews per day', 'maxReviews', 10, 2000, 'Extra due cards wait until tomorrow.'),
       h('label', { class: 'field' }, h('span', {}, 'Target memory: ', retLabel), retention,
         h('small', { class: 'muted' }, 'Chance you remember a word when it comes back. Higher means more reviews. 90% is the usual sweet spot.')),
-      check('Skip Spain-only words (vosotros, coche, vale…)', settings.skipSpain, v => save({ skipSpain: v })),
+      settings.variant === 'es' ? null : check('Skip Spain-only words (vosotros, coche, vale…)', settings.skipSpain, v => save({ skipSpain: v })),
       check('Include vulgar words and slurs', settings.includeVulgar, v => save({ includeVulgar: v }), 'Real Mexican speech is full of them: pinche, pendejo, chingar… Slurs are taught so you recognize them, with a note on who they hurt. Words with a double meaning (huevo, coger…) are always taught, with a warning.'),
     ),
     h('div', { class: 'card form' },

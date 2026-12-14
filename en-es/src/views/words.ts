@@ -1,4 +1,4 @@
-// Browse/search the 10,000 words, see your status, mark words as known or skip them.
+// Browse/search the words and phrases, see your status, mark words as known or skip them.
 import { State } from 'ts-fsrs';
 import { db, words, REGISTER_LABEL, rankLabel, DIALECT, type CardRow, type Register, type Word } from '../db';
 import { knownRow, retrievability } from '../srs';
@@ -23,6 +23,8 @@ export async function wordsView(root: HTMLElement) {
   const filter = h('select', { title: 'Status' }, ['all', 'new', 'learning', 'known', 'skipped'].map(v => h('option', { value: v }, v[0].toUpperCase() + v.slice(1))));
   const regFilter = h('select', { title: 'Register' },
     h('option', { value: '' }, 'All words'),
+    h('option', { value: 'single' }, 'Single words'),
+    h('option', { value: 'phrase' }, 'Phrases'),
     (Object.keys(REGISTER_LABEL) as Register[]).map(r => h('option', { value: r }, REGISTER_LABEL[r].replace('⚠️ ', ''))));
   // Order: most common first (the learning order), or alphabetical the Spanish way (ñ after n, accents ignored)
   const sort = h('select', { title: 'Order' },
@@ -71,7 +73,7 @@ export async function wordsView(root: HTMLElement) {
     const target = keep ? Math.max(shown, PAGE) : PAGE;
     matches = ordered().filter(w =>
       (f === 'all' || status(w) === f) &&
-      (!regFilter.value || w.reg === regFilter.value) &&
+      (!regFilter.value || (regFilter.value === 'phrase' ? w.w.includes(' ') : regFilter.value === 'single' ? !w.w.includes(' ') : w.reg === regFilter.value)) &&
       (!q || stripAccents(w.w).includes(q) || w.en.toLowerCase().includes(q) || w.f.some(x => stripAccents(x) === q)));
     shown = 0;
     list.replaceChildren(more);

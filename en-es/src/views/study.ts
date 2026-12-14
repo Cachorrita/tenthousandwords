@@ -121,7 +121,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       prompt = h('div', {},
         h('div', { class: 'english' }, word.en),
         word.alt.length ? h('div', { class: 'muted' }, `also: ${word.alt.join(' · ')}`) : null,
-        h('div', { class: 'muted small' }, [word.pos, word.d ? DIALECT[word.d].word : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'muted small' }, [word.pos, word.d ? DIALECT[word.d].word.replace(/word$/, word.pos.includes('phrase') ? 'phrase' : 'word') : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
         h('p', { class: 'muted' }, 'How do you say it in Spanish?'));
     } else {
       sentence = pickSentence(word);
@@ -236,11 +236,11 @@ function examplesBlock(word: Word) {
       h('div', {}, h('div', {}, ex.es), h('div', { class: 'muted' }, ex.en))) : null,
     mx ? h('div', { class: 'example' },
       h('button', { class: 'icon', onclick: () => speak(mx.es, false, word) }, '🔊'),
-      h('div', {}, h('div', {}, mx.es), h('div', { class: 'muted small' }, mx.c === 'AR' ? 'From an Argentine film' : 'From a Mexican film'))) : null);
+      h('div', {}, h('div', {}, mx.es), h('div', { class: 'muted small' }, mx.c === 'AR' ? 'From an Argentine film' : mx.c === 'ES' ? 'From a Spanish film' : 'From a Mexican film'))) : null);
 }
 
 function formsBlock(word: Word) {
-  if (!word.f.length || word.pos !== 'verb') return null;
+  if (!word.f.length || word.pos !== 'verb' && word.pos !== 'verb phrase') return null;
   return h('div', { class: 'muted small forms' }, `You'll also see: ${word.f.slice(0, 8).join(', ')}`);
 }
 

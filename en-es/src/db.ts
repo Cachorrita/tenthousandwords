@@ -14,7 +14,7 @@ export interface Word {
   sp?: string[];        // other accepted spellings (wey for güey)
   f: string[];          // forms merged into this word (tengo, tiene...)
   ex: { es: string; en: string; t: string; id: string }[];  // Tatoeba sentences
-  mx: { es: string; t: string; c?: 'AR' }[];               // film lines (Mexican, or Argentine when c = 'AR')
+  mx: { es: string; t: string; c?: 'AR' | 'ES' }[];        // film lines (Mexican, or Argentine / Spanish when c = 'AR' / 'ES')
   o?: number[];         // learning-order position for each variant: [mx, neutral, es, ar]
 }
 

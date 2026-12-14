@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXTRA_WORDS, EXTRA_SPELLINGS, RIO_WORDS, VOS_FORMS } from './extra-words.mjs';
+import { buildPhrases } from './phrases.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
 const SRC = path.join(ROOT, 'data-src');
@@ -321,6 +322,17 @@ const usable = out.filter(o => o.en).slice(0, 10000);
   for (const w of RIO_WORDS) { const o = usable.find(o => o.w === w); if (o) o.d = 'AR'; else console.warn('rio: missing', w); }
 }
 
+// ---------- multi-word expressions (ids 30001+): por cierto, de hecho, darse cuenta… ----------
+const phraseRecs = buildPhrases({
+  read, SRC, formToLemma, register,
+  dictGloss: w => {
+    const g = (dict.get(w) || []).flatMap(e => e.glosses).find(g => !FORM_OF.test(g.text) && !SKIP_Q.test(g.q));
+    return g ? shorten(clean(g.text)) : null;
+  },
+});
+for (const o of phraseRecs) { o.en = shorten(clean(o.en)); o.alt = o.alt.map(a => shorten(clean(a))).filter(a => a && a !== o.en); }
+console.log(`phrases: ${phraseRecs.length} (${phraseRecs.filter(o => o.reg).length} vulgar/slur, ${phraseRecs.filter(o => o.d).length} regional), with sentences: ${phraseRecs.filter(o => o.ex.length).length}, with film lines: ${phraseRecs.filter(o => o.mx.length).length}`);
+
 // ---------- learning order for each kind of Spanish ----------
 // o = [Mexican, neutral, Spain, Rioplatense] positions. Mexican is the list's own order (built by build-wordlist.mjs).
 // Neutral takes the middle of the three regional scores. The regional ones mix the general subtitle frequency (OpenSubtitles) with that region's film dialogue (ACTIV-ES),
@@ -332,13 +344,16 @@ const usable = out.filter(o => o.en).slice(0, 10000);
   const DC = JSON.parse(read('dialect_counts.json'));
   const C = ['Mexico', 'Spain', 'Argentina'], TAG = { Mexico: 'MX', Spain: 'ES', Argentina: 'AR' };
   const stats = o => {
-    const forms = [...new Set([o.w, ...o.f])];
-    const G = forms.reduce((a, f) => a + (gen.get(f) || 0), 0) / genTotal * 1e6;
-    const R = {}, D = {}, N = {};
-    for (const c of C) {
-      R[c] = forms.reduce((a, f) => a + (DC.counts[c][f] || 0), 0) / DC.totals[c] * 1e6;
-      N[c] = Math.max(0, ...forms.map(f => DC.docs[c][f] || 0));
-      D[c] = N[c] / DC.ndocs[c];
+    let G, R = {}, D = {}, N = {};
+    if (o._stats) ({ G, R, D, N } = o._stats);   // phrases: counted in phrases.mjs
+    else {
+      const forms = [...new Set([o.w, ...o.f])];
+      G = forms.reduce((a, f) => a + (gen.get(f) || 0), 0) / genTotal * 1e6;
+      for (const c of C) {
+        R[c] = forms.reduce((a, f) => a + (DC.counts[c][f] || 0), 0) / DC.totals[c] * 1e6;
+        N[c] = Math.max(0, ...forms.map(f => DC.docs[c][f] || 0));
+        D[c] = N[c] / DC.ndocs[c];
+      }
     }
     const lean = {};
     for (const c of C) {
@@ -357,10 +372,19 @@ const usable = out.filter(o => o.en).slice(0, 10000);
   };
   // neutral = the middle of the three regions: a word has to be common in at least two of them to rank high
   const neutral = s => C.map(c => regional(s, c)).sort((a, b) => a - b)[1];
+  // phrases join the Mexican order where their Mexican score fits among the words' scores
+  {
+    const wordScores = usable.map(o => regional(stats(o), 'Mexico')).sort((a, b) => b - a);
+    const ph = phraseRecs.map(o => [regional(stats(o), 'Mexico'), o]).sort((a, b) => b[0] - a[0]);
+    const merged = []; let j = 0;
+    usable.forEach((o, i) => { while (j < ph.length && ph[j][0] > wordScores[i]) merged.push(ph[j++][1]); merged.push(o); });
+    while (j < ph.length) merged.push(ph[j++][1]);
+    usable.splice(0, usable.length, ...merged);
+  }
   const S = usable.map(stats);
   const posOf = scores => { const idx = scores.map((v, i) => i).sort((a, b) => scores[b] - scores[a] || a - b); const p = []; idx.forEach((i, k) => (p[i] = k + 1)); return p; };
   const pN = posOf(S.map(neutral)), pE = posOf(S.map(s => regional(s, 'Spain'))), pA = posOf(S.map(s => regional(s, 'Argentina')));
-  usable.forEach((o, i) => (o.o = [i + 1, pN[i], pE[i], pA[i]]));
+  usable.forEach((o, i) => { o.o = [i + 1, pN[i], pE[i], pA[i]]; delete o._stats; });
 }
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(usable));

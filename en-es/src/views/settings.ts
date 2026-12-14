@@ -117,6 +117,6 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
         h('button', { class: 'btn danger', onclick: reset }, 'Reset everything')),
     ),
     h('div', { class: 'card small muted' },
-      h('p', {}, 'Credits: word meanings from Wiktionary (via doozan/spanish_data, CC BY-SA). Example sentences from Tatoeba (CC BY 2.0 FR). Mexican film lines from the ACTIV-ES corpus. Word frequencies from OpenSubtitles (hermitdave/FrequencyWords). Scheduling by FSRS (ts-fsrs). Mexican voices: Piper (rhasspy/piper-voices: “claude” Apache-2.0, “ald” Unlicense), run with onnxruntime-web.')),
+      h('p', {}, 'Credits: word meanings from Wiktionary (via doozan/spanish_data, CC BY-SA). Example sentences from Tatoeba (CC BY 2.0 FR). Mexican film lines from the ACTIV-ES corpus. Word frequencies from OpenSubtitles (hermitdave/FrequencyWords). Scheduling by FSRS (ts-fsrs). Voices: Piper (rhasspy/piper-voices) run with onnxruntime-web: “claude” (Apache-2.0) and “ald” (Unlicense) from Mexico; “davefx” (CC0) and “sharvard” (Sharvard corpus, CC BY 3.0) from Spain; “daniela” (Argentine Spanish recordings from OpenSLR 61, CC BY-SA 4.0).')),
   );
 }

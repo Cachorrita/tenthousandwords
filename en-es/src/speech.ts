@@ -1,16 +1,22 @@
-// Speech: Mexican neural voices (Piper, run in a worker) with the system's voices as a fallback.
+// Speech: neural voices from Mexico, Spain and Argentina (Piper, run in a worker), with the system's voices as a fallback.
 import { settings } from './db';
 
 // ---------------- neural voices ----------------
+// repo: the Hugging Face mirror to download from (the Mexican voices keep their original address, so voices
+// people already downloaded stay valid). sid: speaker number, for models that hold more than one speaker.
 export const NEURAL = [
-  { id: 'es_MX-claude-high', name: 'Claude', desc: 'Mexican Spanish · high quality', path: 'es/es_MX/claude/high/', mb: 63 },
-  { id: 'es_MX-ald-medium', name: 'Ald', desc: 'Mexican Spanish · medium quality, different speaker', path: 'es/es_MX/ald/medium/', mb: 63 },
+  { id: 'es_MX-claude-high', region: 'MX', name: 'Claude', desc: 'Mexican Spanish · male · high quality', path: 'es/es_MX/claude/high/', mb: 63, repo: 'diffusionstudio' },
+  { id: 'es_MX-ald-medium', region: 'MX', name: 'Ald', desc: 'Mexican Spanish · male · medium quality', path: 'es/es_MX/ald/medium/', mb: 63, repo: 'diffusionstudio' },
+  { id: 'es_ES-davefx-medium', region: 'ES', name: 'Davefx', desc: 'Spain Spanish · male · medium quality', path: 'es/es_ES/davefx/medium/', mb: 63, repo: 'rhasspy' },
+  { id: 'es_ES-sharvard-medium', region: 'ES', name: 'Sharvard', desc: 'Spain Spanish · female · medium quality', path: 'es/es_ES/sharvard/medium/', mb: 77, repo: 'rhasspy', sid: 1 },
+  { id: 'es_AR-daniela-high', region: 'AR', name: 'Daniela', desc: 'Rioplatense Spanish (Argentina) · female · high quality', path: 'es/es_AR/daniela/high/', mb: 114, repo: 'rhasspy' },
 ] as const;
+export type VoiceRegion = (typeof NEURAL)[number]['region'];
 export type NeuralId = (typeof NEURAL)[number]['id'];
-const HF = 'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/';
 const urls = (id: NeuralId) => {
   const v = NEURAL.find(n => n.id === id)!;
-  return { model: `${HF}${v.path}${id}.onnx`, config: `${HF}${v.path}${id}.onnx.json` };
+  const hf = `https://huggingface.co/${v.repo}/piper-voices/resolve/main/`;
+  return { model: `${hf}${v.path}${id}.onnx`, config: `${hf}${v.path}${id}.onnx.json` };
 };
 const CACHE = 'piper-voices';
 
@@ -78,7 +84,8 @@ function loadNeural(id: NeuralId) {
       else if (e.data.type === 'error' && e.data.id === -1) { w.removeEventListener('message', onMsg); reject(new Error(e.data.message)); }
     };
     w.addEventListener('message', onMsg);
-    w.postMessage({ type: 'load', voice: id, modelUrl: u.model, configUrl: u.config, base: new URL(import.meta.env.BASE_URL, location.href).href });
+    const sid = (NEURAL.find(n => n.id === id) as { sid?: number }).sid ?? 0;
+    w.postMessage({ type: 'load', voice: id, modelUrl: u.model, configUrl: u.config, sid, base: new URL(import.meta.env.BASE_URL, location.href).href });
   }).finally(() => { loading = null; });
   return loading;
 }
@@ -172,7 +179,7 @@ export async function spanishVoices() {
 // ---------------- choosing a voice ----------------
 export type Engine = { kind: 'neural'; id: NeuralId } | { kind: 'system'; voice: SpeechSynthesisVoice } | { kind: 'none' };
 
-/** The voice in Settings if it's available; otherwise the best Mexican voice we have. */
+/** The voice in Settings if it's available; otherwise the first downloaded voice. */
 export async function currentEngine(): Promise<Engine> {
   const sel = settings.voiceURI;
   const neural = await downloadedVoices();

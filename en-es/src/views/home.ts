@@ -20,8 +20,8 @@ export async function homeView(root: HTMLElement, go: (route: string) => void) {
       h('button', { class: 'btn primary', onclick: () => go('placement') }, 'Take the placement test'))) : null;
 
   const voiceWarning = voices.kind !== 'none' ? null : h('div', { class: 'card warn' },
-    h('h3', {}, '🔊 Get a Mexican voice'),
-    h('p', {}, 'Pick a voice to hear every word and sentence in Mexican Spanish. It’s a one-time download, then it works offline.'),
+    h('h3', {}, '🔊 Get a Spanish voice'),
+    h('p', {}, 'Pick the accent you want to hear: Mexico, Spain or Argentina. Each voice is a one-time download, then it works offline.'),
     voicePicker(() => homeView(root, go)));
 
   const backupCard = !remind ? null : h('div', { class: 'card warn' },

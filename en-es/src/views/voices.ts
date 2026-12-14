@@ -1,9 +1,29 @@
-// Voice picker: download the Mexican neural voices, choose one, or use a system voice.
+// Voice picker: download neural voices from Mexico, Spain or Argentina, choose one, or use a system voice.
 import { saveSettings, settings } from '../db';
-import { NEURAL, currentEngine, deleteVoice, downloadVoice, isDownloaded, spanishVoices, speak, warmUp, type NeuralId } from '../speech';
+import { NEURAL, currentEngine, deleteVoice, downloadVoice, isDownloaded, spanishVoices, speak, warmUp, type NeuralId, type VoiceRegion } from '../speech';
 import { h } from '../ui';
 
-const SAMPLE = '¿Qué onda? Ahorita vengo, no te muevas.';
+// A test sentence in each region's own style
+const SAMPLES: Record<VoiceRegion, string> = {
+  MX: '¿Qué onda? Ahorita vengo, no te muevas.',
+  ES: '¿Qué tal? Vale, ahora vengo, no te muevas.',
+  AR: '¿Qué hacés, che? Ya vengo, no te muevas.',
+};
+const REGIONS: { id: VoiceRegion; flag: string; label: string }[] = [
+  { id: 'MX', flag: '🇲🇽', label: 'Mexico' },
+  { id: 'ES', flag: '🇪🇸', label: 'Spain' },
+  { id: 'AR', flag: '🇦🇷', label: 'Argentina and Uruguay' },
+];
+const sampleFor = (key: string) => {
+  const v = NEURAL.find(n => `piper:${n.id}` === key);
+  return SAMPLES[v?.region ?? 'MX'];
+};
+
+/** Regions in the order to show them: the kind of Spanish chosen in Settings first. */
+const regionOrder = () => {
+  const first: VoiceRegion = settings.variant === 'es' ? 'ES' : settings.variant === 'ar' ? 'AR' : 'MX';
+  return [...REGIONS].sort((a, b) => (b.id === first ? 1 : 0) - (a.id === first ? 1 : 0));
+};
 
 export function voicePicker(onChange?: () => void) {
   const box = h('div', { class: 'voices' });
@@ -13,7 +33,10 @@ export function voicePicker(onChange?: () => void) {
     const activeKey = engine.kind === 'neural' ? `piper:${engine.id}` : engine.kind === 'system' ? engine.voice.voiceURI : '';
     const rows: HTMLElement[] = [];
 
-    for (const v of NEURAL) {
+    for (const region of regionOrder()) {
+    rows.push(h('div', { class: 'voice-region small muted' }, `${region.flag} ${region.label}`));
+    for (const v of NEURAL.filter(n => n.region === region.id)) {
+      const SAMPLE = SAMPLES[v.region];
       const have = await isDownloaded(v.id);
       const key = `piper:${v.id}`;
       const status = h('span', { class: 'small muted' });
@@ -47,7 +70,7 @@ export function voicePicker(onChange?: () => void) {
       const dlBtn: HTMLButtonElement = h('button', { class: 'btn primary', onclick: () => download(dlBtn) }, `Download (${v.mb} MB)`);
       rows.push(h('div', { class: `voice ${active ? 'active' : ''}` },
         h('div', { class: 'voice-info' },
-          h('strong', {}, `🇲🇽 ${v.name}`, active ? h('span', { class: 'chip mx' }, 'In use') : null),
+          h('strong', {}, `${region.flag} ${v.name}`, active ? h('span', { class: 'chip mx' }, 'In use') : null),
           h('div', { class: 'small muted' }, v.desc),
           status, bar),
         h('div', { class: 'voice-actions' },
@@ -56,7 +79,9 @@ export function voicePicker(onChange?: () => void) {
                h('button', { class: 'link small danger', onclick: remove }, 'Delete')]
             : dlBtn)));
     }
+    }
 
+    if (sys.length) rows.push(h('div', { class: 'voice-region small muted' }, '💻 Installed on this device'));
     for (const v of sys) {
       const active = activeKey === v.voiceURI;
       rows.push(h('div', { class: `voice ${active ? 'active' : ''}` },
@@ -64,12 +89,12 @@ export function voicePicker(onChange?: () => void) {
           h('strong', {}, `${v.name}`, active ? h('span', { class: 'chip mx' }, 'In use') : null),
           h('div', { class: 'small muted' }, `Installed on this computer · ${v.lang}`)),
         h('div', { class: 'voice-actions' },
-          active ? h('button', { class: 'btn', onclick: () => speak(SAMPLE) }, '🔊 Test')
-            : h('button', { class: 'btn', onclick: async () => { await saveSettings({ voiceURI: v.voiceURI }); await render(); speak(SAMPLE); onChange?.(); } }, 'Use this voice'))));
+          active ? h('button', { class: 'btn', onclick: () => speak(sampleFor('')) }, '🔊 Test')
+            : h('button', { class: 'btn', onclick: async () => { await saveSettings({ voiceURI: v.voiceURI }); await render(); speak(sampleFor('')); onChange?.(); } }, 'Use this voice'))));
     }
 
     box.replaceChildren(...rows,
-      engine.kind === 'none' ? h('p', { class: 'small warn-text' }, 'No Spanish voice yet, so audio is off. Download one of the Mexican voices above.') : h('span'));
+      engine.kind === 'none' ? h('p', { class: 'small warn-text' }, 'No Spanish voice yet, so audio is off. Download one of the voices above.') : h('span'));
   };
   render();
   return box;

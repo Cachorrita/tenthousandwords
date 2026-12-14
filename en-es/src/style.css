@@ -144,3 +144,5 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; 
 .filters .search { flex: 1 1 200px; }
 .chip.ar { border-color: #6cace4; color: #6cace4; }
 .check.radio + .check.radio { margin-top: 2px; }
+.voice-region { margin: 10px 2px 2px; font-weight: 600; letter-spacing: .02em; }
+.voices .voice-region:first-child { margin-top: 0; }

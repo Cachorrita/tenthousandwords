@@ -1,0 +1,122 @@
+// Builds a study session: due reviews (most-likely-forgotten first) mixed with new words in rank order,
+// and handles cards that come back later in the same session (learning steps).
+import { State } from 'ts-fsrs';
+import { db, settings, words, byRank, dayStart, type CardRow, type CardType, type Word } from './db';
+import { newRow, retrievability } from './srs';
+
+export type QueueItem =
+  | { kind: 'intro'; word: Word }
+  | { kind: 'card'; row: CardRow };
+
+const enabledType = (t: CardType) => t === 'read' || settings.types[t];
+
+export function wordAllowed(w: Word) {
+  if (settings.skipSpain && w.d === 'ES') return false;
+  if (!settings.includeVulgar && w.notes.includes('vulgar')) return false;
+  return true;
+}
+
+export async function todayCounts(now = Date.now()) {
+  const start = dayStart(now);
+  const logs = await db.logs.where('review').aboveOrEqual(start).toArray();
+  const introduced = await db.cards.where('created').aboveOrEqual(start).filter(c => c.type === 'read' && !c.seeded).count();
+  return { reviews: logs.length, introduced, again: logs.filter(l => l.rating === 1).length };
+}
+
+export async function dueCards(now = Date.now()) {
+  const rows = await db.cards.where('due').belowOrEqual(now).filter(c => !c.suspended && enabledType(c.type)).toArray();
+  return rows.filter(r => { const w = byRank.get(r.rank); return w && (r.type !== 'cloze' || w.ex.length || w.mx.length); });
+}
+
+export async function nextNewWords(n: number) {
+  if (n <= 0) return [];
+  const started = new Set((await db.cards.orderBy('rank').uniqueKeys()) as number[]);
+  const out: Word[] = [];
+  for (const w of words) {
+    if (out.length >= n) break;
+    if (!started.has(w.r) && wordAllowed(w)) out.push(w);
+  }
+  return out;
+}
+
+export async function overview(now = Date.now()) {
+  const [due, today] = await Promise.all([dueCards(now), todayCounts(now)]);
+  const newLeft = Math.max(0, settings.newPerDay - today.introduced);
+  const reviewsLeft = Math.max(0, settings.maxReviews - today.reviews);
+  return { due: Math.min(due.length, reviewsLeft), dueTotal: due.length, newLeft, today };
+}
+
+export async function buildQueue(now = Date.now()): Promise<QueueItem[]> {
+  const { newLeft, today } = await overview(now);
+  const reviewsLeft = Math.max(0, settings.maxReviews - today.reviews);
+  const due = await dueCards(now);
+  // Cards in learning come first (they're on a short timer), then reviews by lowest recall chance.
+  const learning = due.filter(r => r.state === State.Learning || r.state === State.Relearning).sort((a, b) => a.due - b.due);
+  const reviews = due.filter(r => r.state === State.Review).sort((a, b) => retrievability(a, now) - retrievability(b, now));
+  const fresh = due.filter(r => r.state === State.New).sort((a, b) => a.rank - b.rank);
+  const reviewItems: QueueItem[] = [...learning, ...reviews, ...fresh].slice(0, Math.max(reviewsLeft, learning.length)).map(row => ({ kind: 'card', row }));
+  const newItems: QueueItem[] = (await nextNewWords(newLeft)).map(word => ({ kind: 'intro', word }));
+  // Mix: a new word after every 3 reviews.
+  const out: QueueItem[] = [];
+  while (reviewItems.length || newItems.length) {
+    for (let i = 0; i < 3 && reviewItems.length; i++) out.push(reviewItems.shift()!);
+    if (newItems.length) out.push(newItems.shift()!);
+  }
+  return out;
+}
+
+/** Create the first cards for a word you just met. */
+export async function introduceWord(word: Word, now = Date.now()) {
+  const rows = [newRow(word.r, 'read', now)];
+  if (settings.types.listen) rows.push(newRow(word.r, 'listen', now));
+  await db.cards.bulkPut(rows);
+  return rows;
+}
+
+/** After a successful review, unlock the next exercise types for that word. Returns newly created rows. */
+export async function unlockAfter(row: CardRow, now = Date.now()) {
+  if (row.state !== State.Review) return [];
+  const word = byRank.get(row.rank);
+  if (!word) return [];
+  const want: CardType[] = [];
+  if (row.type === 'read') {
+    if (settings.types.listen) want.push('listen');
+    if (settings.types.produce && row.stability >= 3) want.push('produce');
+  }
+  if (row.type === 'produce' && settings.types.cloze && row.stability >= 7 && (word.ex.length || word.mx.length)) want.push('cloze');
+  const created: CardRow[] = [];
+  for (const t of want) {
+    const id = `${row.rank}:${t}`;
+    if (!(await db.cards.get(id))) { const r = newRow(row.rank, t, now); await db.cards.put(r); created.push(r); }
+  }
+  return created;
+}
+
+/** Session queue that lets cards come back a few cards later (learning steps, new-word quizzes). */
+type Slot = QueueItem & { after?: number };
+export class Session {
+  items: Slot[];
+  served = 0;
+  done = 0;
+  constructor(items: QueueItem[]) { this.items = items; }
+  next(now = Date.now()): QueueItem | undefined {
+    if (!this.items.length) return undefined;
+    const ready = (it: Slot) => (it.after ?? 0) <= this.served && (it.kind === 'intro' || it.row.due <= now + 60_000);
+    let idx = this.items.findIndex(ready);
+    // nothing ready: take whatever becomes ready soonest rather than leave you waiting
+    if (idx < 0) idx = this.items.reduce((best, it, i) => ((it.after ?? 0) < (this.items[best].after ?? 0) ? i : best), 0);
+    this.served++;
+    return this.items.splice(idx, 1)[0];
+  }
+  private later(row: CardRow, gap: number) {
+    this.items.unshift({ kind: 'card', row, after: this.served + gap });
+  }
+  /** Put a card back if it's due again within 30 minutes (learning steps). */
+  requeue(row: CardRow, now = Date.now()) {
+    if (row.due - now > 30 * 60_000) return;
+    this.later(row, row.due - now < 2 * 60_000 ? 3 : 8);
+  }
+  /** New cards created during the session (e.g. the first quiz on a word just introduced). */
+  insertLater(row: CardRow, gap: number) { this.later(row, gap); }
+  get remaining() { return this.items.length; }
+}

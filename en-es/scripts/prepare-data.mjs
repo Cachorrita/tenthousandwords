@@ -1,0 +1,206 @@
+// Builds public/data/words.json for the app from the ranked word list,
+// the Wiktionary-based dictionary, Tatoeba sentences and the Mexican film transcripts.
+//   node scripts/prepare-data.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+const SRC = path.join(ROOT, 'data-src');
+const OUT = path.join(ROOT, 'public', 'data', 'words.json');
+const read = f => fs.readFileSync(path.join(SRC, f), 'utf8').replace(/^﻿/, '');
+
+// ---------- word list ----------
+const parseCsvLine = l => { const r = []; l.replace(/("(?:[^"]|"")*"|[^,]*)(,|$)/g, (m, a, sep) => { if (m !== '' || sep) r.push(a.replace(/^"|"$/g, '').replace(/""/g, '"')); return ''; }); return r; };
+const rows = read('words_mx.csv').split(/\r?\n/).slice(1).filter(Boolean).map(parseCsvLine);
+const forms = JSON.parse(read('words_mx.forms.json'));
+const words = rows.map(r => ({ r: +r[0], w: r[1], verb: r[2] === 'verb', verbEn: r[3], dialect: r[4] === 'Mexican' ? 'MX' : r[4] === 'mostly Spain' ? 'ES' : '' }));
+const rankOf = new Map(words.map(x => [x.w, x.r]));
+
+// form -> lemmas (for finding the word inside sentences)
+const formToLemma = new Map();
+const addForm = (f, l) => { if (!formToLemma.has(f)) formToLemma.set(f, new Set()); formToLemma.get(f).add(l); };
+for (const x of words) { addForm(x.w, x.w); for (const f of forms[x.w] || []) addForm(f, x.w); }
+
+// ---------- dictionary ----------
+const dict = new Map(); // headword -> [{pos, glosses:[{text, q}]}]
+{
+  let cur = null, head = null;
+  for (const line of read('es-en.data').split(/\r?\n/)) {
+    if (line === '_____') { head = null; cur = null; continue; }
+    if (head === null) { head = line.trim(); continue; }
+    let m;
+    if ((m = line.match(/^pos: (.+)$/))) { cur = { pos: m[1].trim(), glosses: [] }; if (!dict.has(head)) dict.set(head, []); dict.get(head).push(cur); }
+    else if (cur && (m = line.match(/^  gloss: (.+)$/))) cur.glosses.push({ text: m[1].trim(), q: '' });
+    else if (cur && cur.glosses.length && (m = line.match(/^    q: (.+)$/))) cur.glosses[cur.glosses.length - 1].q = m[1].trim();
+  }
+}
+const SKIP_Q = /\b(obsolete|archaic|dated|rare|historical|uncommon|nonstandard|eye dialect|misspelling)\b/i;
+const FORM_OF = /\b(form|plural|singular|feminine|masculine|inflection|conjugation|participle|gerund|imperative|indicative|subjunctive|preterite|diminutive|augmentative|superlative|spelling|abbreviation|apocopic|contraction|clipping|initialism|acronym|synonym) of\b|^alternative\b|^obsolete\b/i;
+function clean(t) {
+  return t.replace(/\{\{[^}]*\}\}/g, '').replace(/\s*\([^)]*\)/g, '').replace(/\s*\[[^\]]*\]/g, '').replace(/["“”]/g, '').replace(/\s+/g, ' ').replace(/[,;:\s]+$/, '').trim();
+}
+function shorten(t) {
+  const parts = t.split(/;\s*/).map(s => s.trim()).filter(Boolean);
+  let s = parts.slice(0, 2).join('; ');
+  if (s.length > 60) s = parts[0];
+  if (s.length > 60) s = s.split(/,\s*/).slice(0, 3).join(', ');
+  return s;
+}
+function glossesFor(x) {
+  let entries = dict.get(x.w) || [];
+  if (x.verb) entries = [...entries.filter(e => e.pos === 'v'), ...entries.filter(e => e.pos !== 'v')];
+  else entries = [...entries.filter(e => e.pos !== 'v'), ...entries.filter(e => e.pos === 'v')];
+  const cands = [];
+  let i = 0;
+  for (const e of entries) {
+    if (/^(prop|name|suffix|prefix)/.test(e.pos)) continue;
+    for (const g of e.glosses) {
+      i++;
+      if (SKIP_Q.test(g.q) || /^(the )?(name of the )?letter\b/i.test(g.text)) continue;
+      let raw = g.text;
+      if (FORM_OF.test(raw)) { const m = raw.match(/:\s*(.+)$/); if (!m) continue; raw = m[1]; }   // 'diminutive of "ahora": now, right now'
+      const text = shorten(clean(raw));
+      if (text.length > 60) continue;
+      if (!text || text.length < 2) continue;
+      const mx = /\bMexico\b/.test(g.q) ? 3 : /\b(Latin America|Central America|Americas|North America)\b/.test(g.q) ? 2 : 0;
+      const spain = /\bSpain\b/.test(g.q) && !mx ? (x.dialect === 'ES' ? 0 : 4) : 0;
+      const other = !mx && !spain && /\b(Argentina|Rioplatense|Chile|Peru|Colombia|Venezuela|Cuba|Puerto Rico|Dominican|Caribbean|Bolivia|Ecuador|Paraguay|Uruguay|Philippines|Equatorial Guinea|Costa Rica|Honduras|Nicaragua|Panama|Guatemala|El Salvador|Andes|Canary)\b/.test(g.q) ? 3 : 0;
+      const vulgar = /\b(vulgar|offensive|derogatory)\b/i.test(g.q);
+      cands.push({ text, score: i - 2.5 * mx + 3 * spain + 3 * other, mx: mx === 3, vulgar, pos: e.pos, idx: i });
+    }
+  }
+  if (!cands.length) return null;
+  // Main sense stays first unless it's regional to somewhere else; Mexican senses come next.
+  const first = cands.filter(c => c.score < 30).sort((a, b) => a.idx - b.idx)[0] || cands[0];
+  const rest = cands.filter(c => c !== first).sort((a, b) => a.score - b.score);
+  const out = [first];
+  for (const c of rest) {
+    if (out.length >= 3) break;
+    if (out.some(o => o.text.toLowerCase() === c.text.toLowerCase())) continue;
+    if (c.score > first.score + 8 && !c.mx) continue;
+    if (c.pos !== first.pos && !c.mx && !(x.verb && c.pos === 'v')) continue;   // far-down senses are noise
+    out.push(c);
+  }
+  return out;
+}
+const POS = { v: 'verb', n: 'noun', adj: 'adjective', adv: 'adverb', prep: 'preposition', conj: 'conjunction', pron: 'pronoun', interj: 'interjection', art: 'article', num: 'number', determiner: 'determiner', det: 'determiner', particle: 'particle', contraction: 'contraction' };
+
+// ---------- Tatoeba sentences (with English) ----------
+const tatoeba = new Map(); // lemma -> [{es, en, t, s}]
+{
+  for (const line of read('sentences.tsv').split(/\r?\n/)) {
+    const [en, es, attr, q1, q2, tags] = line.split('\t');
+    if (!es || !tags) continue;
+    if (/\b(vosotros|vosotras|vuestr[oa]s?|os)\b/i.test(es) || /\w(áis|éis)\b/.test(es)) continue;   // Spain-only grammar
+    const nWords = es.split(/\s+/).length;
+    if (nWords < 3 || nWords > 14) continue;
+    const id = (attr.match(/#\d+/g) || []).join(' ');
+    const used = new Map(); // lemma -> form
+    for (const grp of tags.split(' :').map(s => s.replace(/^:/, ''))) {
+      const items = grp.split(',').slice(1);
+      for (const it of items) {
+        if (it.includes(' ')) continue;
+        const [form, lemma] = it.split('|');
+        const L = (lemma || form).toLowerCase();
+        if (rankOf.has(L) && !used.has(L)) used.set(L, form);
+      }
+    }
+    if (!used.size) continue;
+    // how hard is the rest of the sentence? (highest rank among the other words)
+    const tokens = es.toLowerCase().match(/[a-záéíóúüñ]+/g) || [];
+    const ranks = tokens.map(t => { const ls = formToLemma.get(t); return ls ? Math.min(...[...ls].map(l => rankOf.get(l))) : 12000; });
+    for (const [L, form] of used) {
+      if (form.toLowerCase() !== L && !(forms[L] || []).includes(form.toLowerCase())) continue;
+      if (!new RegExp(`(^|[^a-záéíóúüñ])${form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-záéíóúüñ]|$)`, 'i').test(es)) continue;
+      const others = ranks.filter((r, i) => tokens[i] !== form.toLowerCase());
+      const hard = others.length ? Math.max(...others) : 0;
+      const quality = (+q1 || 0) + (+q2 || 0);
+      const s = Math.log10(hard + 10) * 3 + Math.abs(nWords - 7) * 0.25 - quality * 0.15;
+      if (!tatoeba.has(L)) tatoeba.set(L, []);
+      const arr = tatoeba.get(L);
+      arr.push({ es, en, t: form, s, id });
+      if (arr.length > 40) { arr.sort((a, b) => a.s - b.s); arr.length = 20; }
+    }
+  }
+}
+
+// ---------- Mexican film lines ----------
+const films = new Map(); // lemma -> [{es, t, s}]
+{
+  const dir = path.join(SRC, 'activ', 'plain');
+  const detok = s => {
+    let t = s.replace(/\s+([,.;:!?…])/g, '$1').replace(/([¿¡])\s+/g, '$1').replace(/\s+'\s+/g, "'").replace(/\s+/g, ' ').trim();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.includes('_Mexico_')) continue;
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const raw of text.split(/(?<=[.?!])\s+(?=[^.?!])/)) {
+      if (/['"]/.test(raw) || /\b[A-Z]{2,}\b/.test(raw) || /\b(vosotros|vosotras|vuestr[oa]s?|os)\b/.test(raw) || /\w(áis|éis|aos|eos|íos)\b/.test(raw)) continue;
+      const tokens = raw.match(/[a-záéíóúüñ]+/g) || [];
+      if (tokens.length < 4 || tokens.length > 12) continue;
+      const lemmaHits = tokens.map(t => formToLemma.get(t));
+      if (lemmaHits.some(h => !h)) continue;   // skip lines with names/rare words
+      const ranks = lemmaHits.map(h => Math.min(...[...h].map(l => rankOf.get(l))));
+      const es = detok(raw);
+      tokens.forEach((tok, i) => {
+        for (const L of lemmaHits[i]) {
+          const others = ranks.filter((_, j) => j !== i);
+          const s = Math.log10(Math.max(...others) + 10) * 3 + Math.abs(tokens.length - 7) * 0.25;
+          if (!films.has(L)) films.set(L, []);
+          const arr = films.get(L);
+          if (arr.some(a => a.es === es)) continue;
+          arr.push({ es, t: tok, s });
+          if (arr.length > 30) { arr.sort((a, b) => a.s - b.s); arr.length = 15; }
+        }
+      });
+    }
+  }
+}
+
+// Core words the dictionary file doesn't cover
+const MANUAL = {
+  a: ['preposition', 'to; at', ['personal a (before people)']], lo: ['pronoun', 'it; him', ['the (lo + adjective)']], su: ['determiner', 'his; her; its; their; your (usted)', []],
+  eso: ['pronoun', 'that', []], esto: ['pronoun', 'this', []], esta: ['determiner', 'this (feminine)', []], esa: ['determiner', 'that (feminine)', []],
+  tu: ['determiner', 'your (informal)', []], 'él': ['pronoun', 'he; him', []], muy: ['adverb', 'very', []], 'mí': ['pronoun', 'me (after a preposition)', []],
+  ti: ['pronoun', 'you (after a preposition)', []], 'sólo': ['adverb', 'only, just', []], gran: ['adjective', 'great; big', []], 'algún': ['determiner', 'some, any', []],
+  unas: ['determiner', 'some (feminine)', []], 'quizás': ['adverb', 'maybe, perhaps', []], primer: ['adjective', 'first', []], tercer: ['adjective', 'third', []],
+  'través': ['noun', 'a través de: through, across', []], poquito: ['adverb', 'a little bit', []], respecto: ['noun', 'respecto a: regarding, about', []],
+  vos: ['pronoun', 'you (informal, Central America / Argentina)', []], embarazada: ['adjective', 'pregnant', []], seguida: ['noun', 'en seguida: right away', []],
+  jovencito: ['noun', 'young man', []], sonso: ['adjective', 'silly, foolish', []], hermanito: ['noun', 'little brother', []], 'cuán': ['adverb', 'how (very)', []],
+  igualito: ['adjective', 'exactly the same', []], frijoles: ['noun', 'beans', []], 'chófer': ['noun', 'driver, chauffeur', []], ratito: ['noun', 'a little while', []],
+  momentito: ['noun', 'just a moment', []], futbol: ['noun', 'soccer', []], bajito: ['adjective', 'short; quiet (voice)', []], 'riquísimo': ['adjective', 'delicious', []],
+  'pequeñito': ['adjective', 'tiny', []], antemano: ['adverb', 'de antemano: beforehand', []], hurtadillas: ['adverb', 'a hurtadillas: sneakily', []],
+  primeramente: ['adverb', 'firstly', []], derechito: ['adverb', 'straight ahead', []], mayorcito: ['adjective', 'grown-up', []], 'chiquitín': ['noun', 'little one', []],
+  orita: ['adverb', 'right now (= ahorita)', []], 'vídeo': ['noun', 'video', []], sida: ['noun', 'AIDS', []], carnet: ['noun', 'ID card; license', []],
+  cuclillas: ['adverb', 'en cuclillas: squatting', []], comillas: ['noun', 'quotation marks', []], doquier: ['adverb', 'por doquier: everywhere', []],
+  escabullir: ['verb', 'to slip away, sneak off', []], entrometer: ['verb', 'to meddle', []], 'mesita': ['noun', 'small table', []], 'patitas': ['noun', 'little feet / paws', []],
+  'pelis': ['noun', 'movies (informal)', []], 'panecillo': ['noun', 'bread roll', []], 'higiénico': ['adjective', 'hygienic (papel higiénico: toilet paper)', []],
+  'champaña': ['noun', 'champagne', []], 'quimio': ['noun', 'chemo', []], 'sexy': ['adjective', 'sexy', []], 'etc': ['abbreviation', 'etc.', []],
+  'pequeñín': ['noun', 'little one', []], 'grandísimo': ['adjective', 'huge', []], 'bocaza': ['noun', 'big mouth', []], 'tejano': ['adjective', 'Texan', []],
+  'mejicano': ['adjective', 'Mexican (older spelling)', []], 'chavos': ['noun', 'kids, guys (Mexico)', []], 'uy': ['interjection', 'oops; wow', []], 'hum': ['interjection', 'hmm', []],
+};
+// ---------- assemble ----------
+let noGloss = 0;
+const out = words.map(x => {
+  const g = glossesFor(x);
+  let en, alt = [], pos = x.verb ? 'verb' : '', notes = [];
+  if (g) {
+    en = g[0].text; alt = g.slice(1).map(c => c.text);
+    pos = x.verb ? 'verb' : (POS[g[0].pos] || g[0].pos);
+    if (g.some(c => c.vulgar)) notes.push('vulgar');
+    if (g.some(c => c.mx)) notes.push('Mexican meaning');
+  } else if (MANUAL[x.w]) {
+    [pos, en, alt] = MANUAL[x.w];
+  } else if (x.verbEn) {
+    en = x.verbEn.split(/;\s*/)[0];
+  } else { en = ''; noGloss++; }
+  const ex = (tatoeba.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, en, t, id }) => ({ es, en, t, id }));
+  const mx = (films.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, t }) => ({ es, t }));
+  return { r: x.r, w: x.w, pos, en, alt, d: x.dialect, notes, f: forms[x.w] || [], ex, mx };
+});
+const usable = out.filter(o => o.en).slice(0, 10000);
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
+fs.writeFileSync(OUT, JSON.stringify(usable));
+console.log(`words: ${usable.length} (dropped ${noGloss} with no English), with Tatoeba examples: ${usable.filter(o => o.ex.length).length}, with film lines: ${usable.filter(o => o.mx.length).length}`);
+console.log(`size: ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);

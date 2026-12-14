@@ -1,0 +1,76 @@
+// Voice picker: download the Mexican neural voices, choose one, or use a system voice.
+import { saveSettings, settings } from '../db';
+import { NEURAL, currentEngine, deleteVoice, downloadVoice, isDownloaded, spanishVoices, speak, warmUp, type NeuralId } from '../speech';
+import { h } from '../ui';
+
+const SAMPLE = '¿Qué onda? Ahorita vengo, no te muevas.';
+
+export function voicePicker(onChange?: () => void) {
+  const box = h('div', { class: 'voices' });
+
+  const render = async () => {
+    const [engine, sys] = await Promise.all([currentEngine(), spanishVoices()]);
+    const activeKey = engine.kind === 'neural' ? `piper:${engine.id}` : engine.kind === 'system' ? engine.voice.voiceURI : '';
+    const rows: HTMLElement[] = [];
+
+    for (const v of NEURAL) {
+      const have = await isDownloaded(v.id);
+      const key = `piper:${v.id}`;
+      const status = h('span', { class: 'small muted' });
+      const bar = h('div', { class: 'bar thin hidden' }, h('div', { class: 'fill', style: 'width:0%' }));
+      const download = async (btn: HTMLButtonElement) => {
+        btn.disabled = true; bar.classList.remove('hidden');
+        try {
+          await downloadVoice(v.id as NeuralId, (loaded, total) => {
+            const p = total ? loaded / total : 0;
+            (bar.firstChild as HTMLElement).style.width = `${p * 100}%`;
+            status.textContent = `Downloading… ${(loaded / 1e6).toFixed(0)} / ${(total / 1e6 || v.mb).toFixed(0)} MB`;
+          });
+          // first voice downloaded becomes the active one
+          if (!settings.voiceURI.startsWith('piper:') || !(await isDownloaded(settings.voiceURI.slice(6) as NeuralId))) await saveSettings({ voiceURI: key });
+          status.textContent = 'Loading voice…';
+          await warmUp();
+          await speak(SAMPLE);
+        } catch (e) {
+          status.textContent = `Download failed: ${(e as Error).message}. Check your internet connection and try again.`;
+          btn.disabled = false; return;
+        }
+        await render(); onChange?.();
+      };
+      const use = async () => { await saveSettings({ voiceURI: key }); await warmUp(); await render(); speak(SAMPLE); onChange?.(); };
+      const remove = async () => {
+        if (!confirm(`Delete the ${v.name} voice from this browser? You can download it again later (${v.mb} MB).`)) return;
+        await deleteVoice(v.id as NeuralId); if (settings.voiceURI === key) await saveSettings({ voiceURI: '' });
+        await render(); onChange?.();
+      };
+      const active = activeKey === key;
+      const dlBtn: HTMLButtonElement = h('button', { class: 'btn primary', onclick: () => download(dlBtn) }, `Download (${v.mb} MB)`);
+      rows.push(h('div', { class: `voice ${active ? 'active' : ''}` },
+        h('div', { class: 'voice-info' },
+          h('strong', {}, `🇲🇽 ${v.name}`, active ? h('span', { class: 'chip mx' }, 'In use') : null),
+          h('div', { class: 'small muted' }, v.desc),
+          status, bar),
+        h('div', { class: 'voice-actions' },
+          have
+            ? [!active ? h('button', { class: 'btn', onclick: use }, 'Use this voice') : h('button', { class: 'btn', onclick: () => speak(SAMPLE) }, '🔊 Test'),
+               h('button', { class: 'link small danger', onclick: remove }, 'Delete')]
+            : dlBtn)));
+    }
+
+    for (const v of sys) {
+      const active = activeKey === v.voiceURI;
+      rows.push(h('div', { class: `voice ${active ? 'active' : ''}` },
+        h('div', { class: 'voice-info' },
+          h('strong', {}, `${v.name}`, active ? h('span', { class: 'chip mx' }, 'In use') : null),
+          h('div', { class: 'small muted' }, `Installed on this computer · ${v.lang}`)),
+        h('div', { class: 'voice-actions' },
+          active ? h('button', { class: 'btn', onclick: () => speak(SAMPLE) }, '🔊 Test')
+            : h('button', { class: 'btn', onclick: async () => { await saveSettings({ voiceURI: v.voiceURI }); await render(); speak(SAMPLE); onChange?.(); } }, 'Use this voice'))));
+    }
+
+    box.replaceChildren(...rows,
+      engine.kind === 'none' ? h('p', { class: 'small warn-text' }, 'No Spanish voice yet, so audio is off. Download one of the Mexican voices above.') : h('span'));
+  };
+  render();
+  return box;
+}

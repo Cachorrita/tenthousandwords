@@ -1,0 +1,110 @@
+// Settings, voice choice, backup/restore and personal FSRS parameters.
+import { default_w } from 'ts-fsrs';
+import { db, settings, saveSettings, DEFAULT_SETTINGS } from '../db';
+import { makeScheduler } from '../srs';
+import { voicePicker } from './voices';
+import { exportBackup, requestPersistence } from '../backup';
+import { h, mount, onKeys } from '../ui';
+
+export async function settingsView(root: HTMLElement, refresh: () => void) {
+  onKeys(null);
+  const save = async (patch: Partial<typeof settings>) => { await saveSettings(patch); makeScheduler(); flash('Saved'); };
+  const status = h('span', { class: 'muted small' });
+  const flash = (msg: string) => { status.textContent = msg; setTimeout(() => (status.textContent = ''), 1500); };
+
+  const num = (label: string, key: 'newPerDay' | 'maxReviews', min: number, max: number, help: string) =>
+    h('label', { class: 'field' }, h('span', {}, label),
+      h('input', { type: 'number', min, max, value: settings[key], onchange: (e: Event) => save({ [key]: Math.max(min, Math.min(max, +(e.target as HTMLInputElement).value || 0)) }) }),
+      h('small', { class: 'muted' }, help));
+  const check = (label: string, value: boolean, onchange: (v: boolean) => void, help = '') =>
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: value, onchange: (e: Event) => onchange((e.target as HTMLInputElement).checked) }), h('span', {}, label), help ? h('small', { class: 'muted' }, help) : null);
+
+  const retention = h('input', { type: 'range', min: 0.8, max: 0.97, step: 0.01, value: settings.retention });
+  const retLabel = h('span', {}, `${Math.round(settings.retention * 100)}%`);
+  retention.addEventListener('input', () => (retLabel.textContent = `${Math.round(+retention.value * 100)}%`));
+  retention.addEventListener('change', () => save({ retention: +retention.value }));
+
+  const rate = h('input', { type: 'range', min: 0.6, max: 1.2, step: 0.05, value: settings.rate, onchange: (e: Event) => save({ rate: +(e.target as HTMLInputElement).value }) });
+
+  const params = h('textarea', { rows: 3, placeholder: 'Paste the parameters printed by “npm run optimize” here' });
+  params.value = settings.w ? JSON.stringify(settings.w) : '';
+  const saveParams = async () => {
+    const txt = params.value.trim();
+    if (!txt) { await save({ w: null }); return flash('Using default parameters'); }
+    try {
+      const w = JSON.parse(txt);
+      if (!Array.isArray(w) || w.length !== default_w.length || w.some(x => typeof x !== 'number')) throw new Error();
+      await save({ w });
+    } catch { flash(`That doesn't look right: expected a list of ${default_w.length} numbers`); }
+  };
+
+  const persistLine = h('p', { class: 'small muted' });
+  const showPersist = (ok: boolean) => {
+    persistLine.textContent = ok
+      ? '🛡️ This browser has agreed to keep your progress, even when the device is low on space.'
+      : '⚠️ This browser may clear your progress if the device runs low on space, or (on iPhone) after about a week without use. Adding the app to your Home Screen helps; backups are the safe bet.';
+  };
+  requestPersistence().then(showPersist);
+  const importInput = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files?.[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.app !== 'spanish-fsrs') throw new Error('not a backup');
+      if (!confirm(`Replace your current progress with this backup (${data.cards.length} cards, ${data.logs.length} reviews)?`)) return;
+      await db.transaction('rw', db.cards, db.logs, db.meta, async () => {
+        await db.cards.clear(); await db.logs.clear();
+        await db.cards.bulkPut(data.cards); await db.logs.bulkAdd(data.logs.map((l: { id?: number }) => { const { id: _id, ...rest } = l; return rest; }));
+      });
+      await saveSettings({ ...DEFAULT_SETTINGS, ...data.settings });
+      makeScheduler(); refresh();
+    } catch (e) { alert(`Couldn't read that file: ${(e as Error).message}`); }
+  });
+  const reset = async () => {
+    if (!confirm('Delete ALL progress (cards, review history and settings)? This cannot be undone. Export a backup first if you might want it back.')) return;
+    await db.delete(); location.reload();
+  };
+
+  mount(root,
+    h('div', { class: 'card form' },
+      h('div', { class: 'row-between' }, h('h3', {}, 'Daily study'), status),
+      num('New words per day', 'newPerDay', 0, 100, 'Each new word adds roughly 5–8 reviews over the following weeks.'),
+      num('Maximum reviews per day', 'maxReviews', 10, 2000, 'Extra due cards wait until tomorrow.'),
+      h('label', { class: 'field' }, h('span', {}, 'Target memory: ', retLabel), retention,
+        h('small', { class: 'muted' }, 'Chance you remember a word when it comes back. Higher means more reviews. 90% is the usual sweet spot.')),
+      check('Skip Spain-only words (vosotros, coche, vale…)', settings.skipSpain, v => save({ skipSpain: v })),
+      check('Include vulgar words', settings.includeVulgar, v => save({ includeVulgar: v }), 'Very common in real Mexican speech: pinche, güey, chingar…'),
+    ),
+    h('div', { class: 'card form' },
+      h('h3', {}, 'Exercises'),
+      h('p', { class: 'muted small' }, 'Reading cards are always on. The others unlock for each word as you learn it.'),
+      check('Listen → write', settings.types.listen, v => save({ types: { ...settings.types, listen: v } })),
+      check('English → Spanish', settings.types.produce, v => save({ types: { ...settings.types, produce: v } }), 'Unlocks once you’ve remembered a word for about 3 days.'),
+      check('Fill in the sentence', settings.types.cloze, v => save({ types: { ...settings.types, cloze: v } }), 'Unlocks once you can produce the word for about a week.'),
+    ),
+    h('div', { class: 'card form' },
+      h('h3', {}, 'Audio'),
+      voicePicker(),
+      h('label', { class: 'field' }, h('span', {}, 'Speed'), rate),
+      check('Play words automatically', settings.autoplay, v => save({ autoplay: v })),
+    ),
+    h('div', { class: 'card form' },
+      h('h3', {}, 'Personal FSRS parameters'),
+      h('p', { class: 'muted small' }, 'After about 1,000 reviews: export a backup, run “npm run optimize -- path\\to\\backup.json” in the project folder, and paste the result here. Leave empty for the defaults.'),
+      params,
+      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: saveParams }, 'Save parameters')),
+    ),
+    h('div', { class: 'card form' },
+      h('h3', {}, 'Backup'),
+      h('p', { class: 'muted small' }, 'Your progress is saved in this browser only. Export a backup now and then, or to move to another device.'),
+      h('p', { class: 'small' }, settings.lastBackup ? `Last backup: ${new Date(settings.lastBackup).toLocaleDateString()}` : 'Last backup: never'),
+      persistLine,
+      h('div', { class: 'actions left' },
+        h('button', { class: 'btn', onclick: async () => { await exportBackup(); refresh(); } }, 'Export backup'),
+        h('button', { class: 'btn', onclick: () => importInput.click() }, 'Import backup'), importInput,
+        h('button', { class: 'btn danger', onclick: reset }, 'Reset everything')),
+    ),
+    h('div', { class: 'card small muted' },
+      h('p', {}, 'Credits: word meanings from Wiktionary (via doozan/spanish_data, CC BY-SA). Example sentences from Tatoeba (CC BY 2.0 FR). Mexican film lines from the ACTIV-ES corpus. Word frequencies from OpenSubtitles (hermitdave/FrequencyWords). Scheduling by FSRS (ts-fsrs). Mexican voices: Piper (rhasspy/piper-voices: “claude” Apache-2.0, “ald” Unlicense), run with onnxruntime-web.')),
+  );
+}

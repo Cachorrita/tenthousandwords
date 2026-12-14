@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Ten Thousand Words · Diez mil palabras</title>
+  <meta name="description" content="Learn the 10,000 most common words of a language with spaced repetition. Free, works offline, and your progress stays on your device." />
+  <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #fff; --ink: #1d1b18; --muted: #6f6a62; --line: #e4e0d8;
+      --accent: #0f7a5c; --accent-ink: #fff; --radius: 16px;
+      font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #171614; --card: #22201d; --ink: #eeeae3; --muted: #a39d93; --line: #35322d; --accent: #35b58a; --accent-ink: #0d1f19; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 48px 20px 40px; }
+    header { text-align: center; margin-bottom: 36px; }
+    .logo { width: 64px; height: 64px; border-radius: 16px; }
+    h1 { font-size: clamp(1.9rem, 6vw, 2.6rem); margin: 14px 0 2px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); margin: 0; font-size: 1.05rem; }
+    .lead { max-width: 34em; margin: 18px auto 0; }
+    h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; }
+    .courses { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-bottom: 40px; }
+    .course { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; transition: border-color .15s, transform .15s; }
+    a.course:hover, a.course:focus-visible { border-color: var(--accent); transform: translateY(-2px); outline: none; }
+    .pair { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .arrow { color: var(--accent); }
+    .flag { font-size: 1.1em; }
+    .course p { margin: 0; color: var(--muted); }
+    .go { margin-top: auto; align-self: flex-start; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 9px 16px; font-weight: 600; }
+    .course.soon { opacity: .6; border-style: dashed; }
+    .course.soon .go { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+    .how { display: grid; gap: 14px 24px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-bottom: 36px; }
+    .how div { padding: 4px 2px; }
+    .how strong { display: block; margin-bottom: 2px; }
+    .how span { color: var(--muted); font-size: .95rem; }
+    footer { color: var(--muted); font-size: .85rem; text-align: center; border-top: 1px solid var(--line); padding-top: 20px; }
+    footer a { color: inherit; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <img class="logo" src="favicon.svg" alt="" />
+      <h1>Ten Thousand Words</h1>
+      <p class="sub">Diez mil palabras</p>
+      <p class="lead">Learn the 10,000 most common words of a language, one review at a time, with a memory algorithm that brings each word back right before you'd forget it.</p>
+    </header>
+
+    <h2>Choose a course · Elige un curso</h2>
+    <div class="courses">
+      <a class="course" href="en-es/">
+        <div class="pair">English <span class="arrow">→</span> Español <span class="flag" aria-label="Mexico">🇲🇽</span></div>
+        <p>For English speakers learning Mexican Spanish. Real words from Mexican films, a Mexican voice, and typing practice with accents.</p>
+        <span class="go">Start learning →</span>
+      </a>
+      <div class="course soon" aria-disabled="true">
+        <div class="pair">Español <span class="arrow">→</span> English</div>
+        <p>Para hispanohablantes que aprenden inglés.</p>
+        <span class="go">Próximamente · Coming soon</span>
+      </div>
+    </div>
+
+    <h2>How it works</h2>
+    <div class="how">
+      <div><strong>🧠 Spaced repetition</strong><span>The FSRS algorithm schedules every word, so you review less and remember more.</span></div>
+      <div><strong>✍️ Four kinds of practice</strong><span>Reading, listening, typing and filling in real sentences.</span></div>
+      <div><strong>📱 Works on any device</strong><span>Phone, tablet or computer. Add it to your Home Screen to open it like an app.</span></div>
+      <div><strong>🔒 Private</strong><span>No account. Your progress stays on your device. Back it up any time.</span></div>
+    </div>
+
+    <footer>
+      Free and open. Word lists, sentences and voices come from open projects; see the credits inside each course.
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,8 @@
+node_modules/
+en-es/dist/
+# raw source data (~120 MB): only needed to rebuild the word list; see en-es/README.md
+en-es/data-src/
+*.local
+.DS_Store
+en-es/public/ort/
+en-es/public/piper/

@@ -1,0 +1,16 @@
+{
+  "name": "Español mexicano · FSRS",
+  "short_name": "Español",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b1a19",
+  "theme_color": "#1b1a19",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

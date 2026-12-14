@@ -73,10 +73,58 @@ EXTRA_WORDS.push(
     use: '"No te banco" = I can\'t stand you. "Te banco" = I\'ve got your back.' },
   { ...AR, id: 20122, w: 'trucho', pos: 'adjective', en: 'fake, dodgy', f: ['trucha', 'truchos', 'truchas'] },
 );
+
+// More Rioplatense: common in the Argentine films, plus classic slang the (older) films barely use.
+EXTRA_WORDS.push(
+  { ...AR, id: 20123, w: 'chau', pos: 'interjection', en: 'bye', f: [], use: 'The everyday goodbye in Argentina and Uruguay (from Italian "ciao"). Mexico uses "adiós" or "nos vemos" more.' },
+  { ...AR, id: 20124, w: 'tarado', pos: 'adjective', en: 'idiot, moron', f: ['tarada', 'tarados', 'taradas'], use: 'A common, fairly mild insult.' },
+  { ...AR, id: 20125, w: 'cagada', pos: 'noun', en: 'screw-up, mess; bummer', f: ['cagadas'], reg: 'vulgar',
+    use: '"¡Qué cagada!" = what a screw-up / what a bummer. Crude (from "cagar", to shit) but very common.' },
+  { ...AR, id: 20126, w: 'orto', pos: 'noun', en: 'ass; (good) luck', f: ['ortos'], reg: 'vulgar',
+    use: '"¡Qué orto!" = what luck! "Como el orto" = like crap. Vulgar.' },
+  { ...AR, id: 20127, w: 'boludez', pos: 'noun', en: 'stupid thing, nonsense', f: ['boludeces'], reg: 'vulgar',
+    use: '"No digas boludeces" = don\'t talk nonsense. "Es una boludez" = it\'s nothing / it\'s silly. Mildly vulgar, like "boludo".' },
+  { ...AR, id: 20128, w: 'sorete', pos: 'noun', en: 'turd; jerk', f: ['soretes'], reg: 'vulgar', use: 'Vulgar insult for a contemptible person.' },
+  { ...AR, id: 20129, w: 'nafta', pos: 'noun', en: 'gasoline, petrol', f: [], use: 'Mexico and Spain: gasolina.' },
+  { ...AR, id: 20130, w: 'bombacha', pos: 'noun', en: 'panties', f: ['bombachas'], use: 'Mexico: calzones. Spain: bragas.' },
+  { ...AR, id: 20131, w: 'canilla', pos: 'noun', en: 'tap, faucet; shin', f: ['canillas'], use: 'Mexico: llave. Spain: grifo.' },
+  { ...AR, id: 20132, w: 'despelote', pos: 'noun', en: 'mess, chaos', f: [], use: 'Like "quilombo" or "lío".' },
+  { ...AR, id: 20133, w: 'atorrante', pos: 'noun', en: 'bum, layabout; rascal', f: ['atorrantes'], use: 'Can be an insult or affectionate ("¡qué atorrante!" = you rascal).' },
+  { ...AR, id: 20134, w: 'papelón', pos: 'noun', en: 'embarrassment, disgrace', f: ['papelones'], use: '"¡Qué papelón!" = how embarrassing! "Hacer un papelón" = to make a fool of yourself.' },
+  { ...AR, id: 20135, w: 'guacho', pos: 'noun', en: 'jerk; orphan; kid', f: ['guacha', 'guachos', 'guachas'],
+    use: 'In Argentina an insult ("jerk") or, affectionately, "kid". "Guacha" can also mean a hot girl. In Mexico "guacho" is slang for a soldier.' },
+  { ...AR, id: 20136, w: 'pajero', pos: 'noun', en: 'wanker; lazy person', f: ['pajera', 'pajeros', 'pajeras'], reg: 'vulgar', use: 'Vulgar (from "paja", masturbation). Also used for someone lazy.' },
+  { ...AR, id: 20137, w: 'cagón', pos: 'noun', en: 'coward, chicken', f: ['cagona', 'cagones'], reg: 'vulgar', use: 'Crude but common: "no seas cagón" = don\'t be a chicken.' },
+  { ...AR, id: 20138, w: 'morocho', pos: 'adjective', en: 'dark-haired, brunette', f: ['morocha', 'morochos', 'morochas'], use: 'Also an affectionate nickname. Mexico: moreno or prieto.' },
+  { ...AR, id: 20139, w: 'careta', pos: 'noun', en: 'mask; (slang) posh, fake', f: ['caretas'], use: 'In Argentine slang a "careta" is someone posh or fake, or someone who doesn\'t do drugs.' },
+  { ...AR, id: 20140, w: 'desubicado', pos: 'adjective', en: 'out of line, inappropriate', f: ['desubicada', 'desubicados', 'desubicadas'], use: '"¡Qué desubicado!" = that was out of line.' },
+  { ...AR, id: 20141, w: 'chancho', pos: 'noun', en: 'pig; dirty person', f: ['chancha', 'chanchos', 'chanchas'], use: 'Mexico: puerco, cochino. Spain: cerdo.' },
+  { ...AR, id: 20142, w: 'mucama', pos: 'noun', en: 'maid', f: ['mucamas'] },
+  { ...AR, id: 20143, w: 'bardo', pos: 'noun', en: 'mess, trouble', f: [], use: '"Se armó bardo" = things got messy. "Hacer bardo" = to make trouble.' },
+  { ...AR, id: 20144, w: 'groso', pos: 'adjective', en: 'awesome; a great person', f: ['grosa', 'grosos', 'grosas'], use: '"¡Qué groso!" = how awesome! / what a legend!' },
+  { ...AR, id: 20145, w: 'zarpado', pos: 'adjective', en: 'over the top; amazing', f: ['zarpada', 'zarpados', 'zarpadas'], split: 'zarpar', use: '"Zarpado" = amazing or out of line, depending on context.' },
+  { ...AR, id: 20146, w: 'garpar', pos: 'verb', en: 'to pay (slang)', f: ['garpa', 'garpás', 'garpó', 'garpé', 'garpar'], use: 'Lunfardo: "pagar" with its syllables swapped.' },
+  { ...AR, id: 20147, w: 'morfar', pos: 'verb', en: 'to eat (slang)', f: ['morfa', 'morfás', 'morfé', 'morfó', 'morfamos', 'morfi'], use: 'Lunfardo for "comer". "El morfi" = food, grub.' },
+  { ...AR, id: 20148, w: 'fiaca', pos: 'noun', en: 'laziness', f: [], use: '"Tengo fiaca" = I can\'t be bothered.' },
+  { ...AR, id: 20149, w: 'afanar', pos: 'verb', en: 'to steal, rip off (slang)', f: ['afanó', 'afanaron', 'afanás', 'afano'], use: '"Me afanaron el celu" = they stole my phone. In Spain "afanarse" means to work hard.' },
+  { ...AR, id: 20150, w: 'cheto', pos: 'adjective', en: 'posh, snobby', f: ['cheta', 'chetos', 'chetas'], use: 'Mexico: fresa. Spain: pijo.' },
+  { ...AR, id: 20151, w: 'subte', pos: 'noun', en: 'subway, metro', f: [], use: 'The Buenos Aires underground. Mexico: metro.' },
+  { ...AR, id: 20152, w: 'frutilla', pos: 'noun', en: 'strawberry', f: ['frutillas'], use: 'Mexico and Spain: fresa.' },
+  { ...AR, id: 20153, w: 'palta', pos: 'noun', en: 'avocado', f: ['paltas'], use: 'Mexico and Spain: aguacate.' },
+  { ...AR, id: 20154, w: 'birome', pos: 'noun', en: 'ballpoint pen', f: ['biromes'], use: 'Named after its Hungarian-Argentine inventor, Bíró. Mexico: pluma. Spain: bolígrafo.' },
+  { ...AR, id: 20155, w: 'pochoclo', pos: 'noun', en: 'popcorn', f: ['pochoclos'], use: 'Mexico: palomitas.' },
+  { ...AR, id: 20156, w: 'chamuyar', pos: 'verb', en: 'to sweet-talk; to talk nonsense', f: ['chamuyo', 'chamuyás', 'chamuyando', 'chamuyó', 'chamuyero'], use: '"El chamuyo" = smooth talk or BS.' },
+  { ...AR, id: 20157, w: 'porteño', pos: 'adjective', en: 'from Buenos Aires', f: ['porteña', 'porteños', 'porteñas'] },
+  { ...AR, id: 20158, w: 'gallego', pos: 'noun', en: 'Galician; (Argentina) any Spaniard', f: ['gallega', 'gallegos', 'gallegas'],
+    use: 'In Argentina and Uruguay "gallego" is used for anyone from Spain, because so many immigrants came from Galicia.' },
+  { ...AR, id: 20159, w: 'tano', pos: 'noun', en: 'Italian (slang)', f: ['tana', 'tanos', 'tanas'], use: 'Short for "napolitano". Affectionate in Argentina, where many people have Italian roots.' },
+  { ...AR, id: 20160, w: 'bondi', pos: 'noun', en: 'bus (slang)', f: ['bondis'], use: 'Slang for "colectivo", the city bus.' },
+);
+
 for (const x of EXTRA_WORDS) if (!x.country) { x.country = 'Mexico'; x.d ??= 'MX'; }
 
 // Rioplatense words already in the list: show the Argentine flag on them.
-export const RIO_WORDS = ['vos', 'che', 'pileta', 'heladera', 'ómnibus', 'colectivo'];
+export const RIO_WORDS = ['vos', 'che', 'pileta', 'heladera', 'ómnibus', 'colectivo', 'campera', 'boliche'];
 
 // "Vos" verb forms (Argentina and Uruguay): accepted as forms of these verbs.
 export const VOS_FORMS = {

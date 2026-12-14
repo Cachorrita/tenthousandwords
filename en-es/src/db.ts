@@ -93,6 +93,8 @@ export interface Settings {
   retention: number;
   variant: Variant;
   skipSpain: boolean;
+  skipMexico: boolean;
+  skipRio: boolean;
   includeVulgar: boolean;
   types: Record<'listen' | 'produce' | 'cloze', boolean>;
   voiceURI: string;
@@ -105,7 +107,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, includeVulgar: true,
+  newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, skipMexico: false, skipRio: false, includeVulgar: true,
   types: { listen: true, produce: true, cloze: true },
   voiceURI: '', rate: 0.95, autoplay: true, w: null, placementDone: false,
   lastBackup: null, backupSnooze: null,

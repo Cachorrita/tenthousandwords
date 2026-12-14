@@ -234,6 +234,44 @@ const usable = out.filter(o => o.en).slice(0, 10000);
     const o = usable.find(o => o.w === v); if (!o) { console.warn('vos: no verb', v); continue; }
     for (const x of fs_) { if (!o.f.includes(x)) o.f.push(x); if (!formToLemma.has(x)) formToLemma.set(x, new Set()); formToLemma.get(x).add(v); }
   }
+  // ...and vos forms found in the Argentine films: pará, decime, ponete, pasás, hagás…
+  {
+    const DCv = JSON.parse(read('dialect_counts.json'));
+    const rate = (c, w) => (DCv.counts[c][w] || 0) / DCv.totals[c] * 1e6;
+    const verbs = new Map(usable.filter(o => o.pos === 'verb').map(o => [o.w, o]));
+    const formOf = new Map(); for (const o of verbs.values()) for (const x of o.f) if (!formOf.has(x)) formOf.set(x, o.w);
+    const known = new Set(usable.flatMap(o => [o.w, ...o.f]));
+    const plain = t => t.normalize('NFD').replace(/\u0301/g, '').normalize('NFC');
+    const CL = /(me|te|le|lo|la|nos|les|los|las|se)$/;
+    const toVerb = t => {
+      const bases = [t]; let b = t;
+      for (let i = 0; i < 2; i++) { const m = b.match(CL); if (!m || b.length - m[1].length < 3) break; b = b.slice(0, -m[1].length); bases.push(b); }
+      for (const [i, base] of bases.entries()) {
+        const accented = /[áéí]s?$/.test(base);
+        if (!accented && i === 0) continue;               // plain words need a final accent (pará) or a clitic (decime)
+        const p = plain(base);
+        if (/s$/.test(p) && accented) {                    // present: pasás -> pasas -> pasar
+          if (formOf.has(p)) return formOf.get(p);
+          const st = p.slice(0, -2), v = p.slice(-2, -1);
+          for (const inf of v === 'a' ? [st + 'ar'] : v === 'e' ? [st + 'er'] : [st + 'ir', st + 'ír']) if (verbs.has(inf)) return inf;
+        } else if (/[aei]$/.test(p)) {                      // imperative: pará, decí(me), poné(te)
+          const st = p.slice(0, -1), v = p.slice(-1);
+          for (const inf of v === 'a' ? [st + 'ar'] : v === 'e' ? [st + 'er'] : [st + 'ir', st + 'ír']) if (verbs.has(inf)) return inf;
+          if (i > 0 && formOf.has(p)) return formOf.get(p);
+        }
+      }
+      return null;
+    };
+    let n = 0;
+    for (const t in DCv.counts.Argentina) {
+      if (known.has(t) || (DCv.docs.Argentina[t] || 0) < 2) continue;
+      if (rate('Argentina', t) <= 2 * Math.max(rate('Mexico', t), rate('Spain', t))) continue;
+      const v = toVerb(t); if (!v) continue;
+      verbs.get(v).f.push(t); n++;
+      if (!formToLemma.has(t)) formToLemma.set(t, new Set()); formToLemma.get(t).add(v);
+    }
+    console.log(`vos forms found in Argentine films: ${n}`);
+  }
   for (const x of EXTRA_WORDS) for (const v of [x.w, ...x.f]) { if (!formToLemma.has(v)) formToLemma.set(v, new Set()); formToLemma.get(v).add(x.w); }
   const rankOfLemma = l => rankOf.get(l) ?? 12000;
   const rankOfToken = t => { const ls = formToLemma.get(t); return ls ? Math.min(...[...ls].map(rankOfLemma)) : 12000; };

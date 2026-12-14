@@ -10,8 +10,15 @@ export type QueueItem =
 
 const enabledType = (t: CardType) => t === 'read' || settings.types[t];
 
+/** Regional words the learner chose to skip (never for the region they prioritize). Applies to reviews too. */
+export function regionSkipped(w: Word) {
+  return (settings.skipSpain && settings.variant !== 'es' && w.d === 'ES') ||
+    (settings.skipMexico && settings.variant !== 'mx' && w.d === 'MX') ||
+    (settings.skipRio && settings.variant !== 'ar' && w.d === 'AR');
+}
+
 export function wordAllowed(w: Word) {
-  if (settings.skipSpain && settings.variant !== 'es' && w.d === 'ES') return false;
+  if (regionSkipped(w)) return false;
   if (!settings.includeVulgar && isOffensive(w)) return false;
   return true;
 }
@@ -25,7 +32,7 @@ export async function todayCounts(now = Date.now()) {
 
 export async function dueCards(now = Date.now()) {
   const rows = await db.cards.where('due').belowOrEqual(now).filter(c => !c.suspended && enabledType(c.type)).toArray();
-  return rows.filter(r => { const w = byRank.get(r.rank); return w && (r.type !== 'cloze' || w.ex.length || w.mx.length); });
+  return rows.filter(r => { const w = byRank.get(r.rank); return w && !regionSkipped(w) && (r.type !== 'cloze' || w.ex.length || w.mx.length); });
 }
 
 export async function nextNewWords(n: number) {

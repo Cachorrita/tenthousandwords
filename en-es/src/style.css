@@ -147,8 +147,15 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .85em; 
 .hidden { display: none; }
 .danger { color: var(--again); }
 .warn-text { color: var(--hard); }
-.filters { flex-wrap: wrap; }
-.filters .search { flex: 1 1 200px; }
+.filters { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+.filters .search { flex: 1 1 140px; min-width: 0; }
+.filters select { flex: 0 0 auto; }
+@media (max-width: 560px) {   /* phones: search on top, the three menus share the line below */
+  .filters .search { flex-basis: 100%; }
+  .filters select { flex: 1 1 0; min-width: 0; font-size: .85em; padding: 7px 2px 7px 6px; }
+  .filters select:nth-of-type(1) { flex-grow: .6; }
+  .filters select:nth-of-type(3) { flex-grow: 1.4; }
+}
 .chip.ar { border-color: #6cace4; color: #6cace4; }
 .check.radio + .check.radio { margin-top: 2px; }
 .voice-region { margin: 10px 2px 2px; font-weight: 600; letter-spacing: .02em; }

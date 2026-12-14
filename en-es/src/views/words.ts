@@ -19,14 +19,14 @@ export async function wordsView(root: HTMLElement) {
     return read && read.state === State.Review ? 'known' : 'learning';
   };
 
-  const search = h('input', { type: 'search', placeholder: 'Search Spanish or English…', class: 'search' });
-  const filter = h('select', {}, ['all', 'new', 'learning', 'known', 'skipped'].map(v => h('option', { value: v }, v[0].toUpperCase() + v.slice(1))));
+  const search = h('input', { type: 'search', placeholder: 'Search…', title: 'Search Spanish or English', class: 'search' });
+  const filter = h('select', { title: 'Status' }, ['all', 'new', 'learning', 'known', 'skipped'].map(v => h('option', { value: v }, v[0].toUpperCase() + v.slice(1))));
   const regFilter = h('select', { title: 'Register' },
     h('option', { value: '' }, 'All words'),
     (Object.keys(REGISTER_LABEL) as Register[]).map(r => h('option', { value: r }, REGISTER_LABEL[r].replace('⚠️ ', ''))));
   // Order: most common first (the learning order), or alphabetical the Spanish way (ñ after n, accents ignored)
   const sort = h('select', { title: 'Order' },
-    h('option', { value: 'freq' }, 'Most common first'),
+    h('option', { value: 'freq' }, 'Most common'),
     h('option', { value: 'az' }, 'A → Z'),
     h('option', { value: 'za' }, 'Z → A'));
   sort.value = localStorage.getItem('words-sort') ?? 'freq';

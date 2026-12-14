@@ -121,7 +121,7 @@ export async function studyView(root: HTMLElement, goHome: () => void) {
       prompt = h('div', {},
         h('div', { class: 'english' }, word.en),
         word.alt.length ? h('div', { class: 'muted' }, `also: ${word.alt.join(' · ')}`) : null,
-        h('div', { class: 'muted small' }, [word.pos, word.d === 'MX' ? 'Mexican word' : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'muted small' }, [word.pos, word.d === 'MX' ? '🇲🇽 Mexican word' : word.d === 'ES' ? '🇪🇸 Mostly Spain' : '', word.reg ? REGISTER_LABEL[word.reg] : ''].filter(Boolean).join(' · ')),
         h('p', { class: 'muted' }, 'How do you say it in Spanish?'));
     } else {
       sentence = pickSentence(word);
@@ -217,7 +217,7 @@ function wordBlock(word: Word, big: boolean) {
 function meaningBlock(word: Word) {
   const chips = [
     word.d === 'MX' ? h('span', { class: 'chip mx' }, '🇲🇽 Mexican') : null,
-    word.d === 'ES' ? h('span', { class: 'chip es' }, 'Mostly Spain') : null,
+    word.d === 'ES' ? h('span', { class: 'chip es' }, '🇪🇸 Mostly Spain') : null,
     word.reg ? h('span', { class: `chip reg-${word.reg}` }, REGISTER_LABEL[word.reg]) : null,
     word.pos ? h('span', { class: 'chip' }, word.pos) : null,
   ];

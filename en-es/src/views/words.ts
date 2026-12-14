@@ -63,7 +63,7 @@ export async function wordsView(root: HTMLElement) {
     return h('div', { class: `word-row ${st}` },
       h('span', { class: 'muted small rank' }, rankLabel(w)),
       h('button', { class: 'icon', onclick: () => speak(w.w) }, '🔊'),
-      h('span', { class: 'w' }, w.w, w.d === 'MX' ? ' 🇲🇽' : ''),
+      h('span', { class: 'w' }, w.w, w.d === 'MX' ? ' 🇲🇽' : w.d === 'ES' ? ' 🇪🇸' : ''),
       h('span', { class: 'en muted' }, w.en),
       h('span', { class: `status small ${st}` }, st === 'known' && read ? `known · ${pct(retrievability(read))}` : st),
       h('span', { class: 'row-actions' },

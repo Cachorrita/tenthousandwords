@@ -24,6 +24,20 @@ export async function wordsView(root: HTMLElement) {
   const regFilter = h('select', { title: 'Register' },
     h('option', { value: '' }, 'All words'),
     (Object.keys(REGISTER_LABEL) as Register[]).map(r => h('option', { value: r }, REGISTER_LABEL[r].replace('⚠️ ', ''))));
+  // Order: most common first (the learning order), or alphabetical the Spanish way (ñ after n, accents ignored)
+  const sort = h('select', { title: 'Order' },
+    h('option', { value: 'freq' }, 'Most common first'),
+    h('option', { value: 'az' }, 'A → Z'),
+    h('option', { value: 'za' }, 'Z → A'));
+  sort.value = localStorage.getItem('words-sort') ?? 'freq';
+  if (!sort.value) sort.value = 'freq';
+  const collator = new Intl.Collator('es', { sensitivity: 'base' });
+  let alpha: Word[] | null = null;   // sorted once, when first needed
+  const ordered = () => {
+    if (sort.value === 'freq') return words;
+    alpha ??= [...words].sort((a, b) => collator.compare(a.w, b.w) || a.w.localeCompare(b.w, 'es'));
+    return sort.value === 'za' ? [...alpha].reverse() : alpha;
+  };
   const list = h('div', { class: 'word-list' });
 
   // Show words in pages of 150; more load as you scroll near the bottom, all the way to the last word.
@@ -55,7 +69,7 @@ export async function wordsView(root: HTMLElement) {
     const q = stripAccents(search.value.trim().toLowerCase());
     const f = filter.value;
     const target = keep ? Math.max(shown, PAGE) : PAGE;
-    matches = words.filter(w =>
+    matches = ordered().filter(w =>
       (f === 'all' || status(w) === f) &&
       (!regFilter.value || w.reg === regFilter.value) &&
       (!q || stripAccents(w.w).includes(q) || w.en.toLowerCase().includes(q) || w.f.some(x => stripAccents(x) === q)));
@@ -110,7 +124,8 @@ export async function wordsView(root: HTMLElement) {
   search.addEventListener('input', () => render());
   filter.addEventListener('change', () => render());
   regFilter.addEventListener('change', () => render());
-  mount(root, h('div', { class: 'card' }, h('div', { class: 'row-between filters' }, search, filter, regFilter), list));
+  sort.addEventListener('change', () => { localStorage.setItem('words-sort', sort.value); render(); });
+  mount(root, h('div', { class: 'card' }, h('div', { class: 'row-between filters' }, search, filter, regFilter, sort), list));
   render();
   search.focus();
 }

@@ -13,6 +13,7 @@ Then open http://localhost:5173. Your progress is saved in that browser (Indexed
 
 ## How it works
 
+- **Vulgar words and slurs** are in their own file, `public/data/words-explicit.json`, fetched only when the setting is on (off by default). `scripts/split-explicit.mjs` makes the split and stops the build if something explicit is left in `words.json`. Never put ads on the page while `settings.includeVulgar` is true.
 - **Words** come from `public/data/words.json`: rank, English, Mexican/Spain labels, the conjugated forms that belong to each word, example sentences with English, and real lines from Mexican films.
 - **Exercises.** Each exercise type is its own FSRS card, because recognising a word, hearing it and producing it are separate skills:
   - *Read → English* (self-graded): every word starts here.

@@ -6,6 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXTRA_WORDS, EXTRA_SPELLINGS, RIO_WORDS, VOS_FORMS } from './extra-words.mjs';
 import { buildPhrases } from './phrases.mjs';
+import { splitExplicit } from './split-explicit.mjs';
+
+const CANDIDATES = 12;   // example lines kept per word until the split picks the best ones for each file
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
 const SRC = path.join(ROOT, 'data-src');
@@ -215,8 +218,8 @@ const out = words.map(x => {
     const EXPLICIT = /\b(fuck|shit|cunt|pussy|snatch|twat|cock|dick|prick|penis|vagina|vulva|testic|balls|semen|cum|masturbat|wank|jerk off|horny|randy|whore|slut|prostitut|faggot|fag|queer|homosexual|gay|ass|arse|butt|anus|sex|intercourse|orgasm|erect|tit|boob|breast|retard|wetback)\b/i;
     if (reg === 'clean' || reg.startsWith('also-')) alt = (g || []).slice(1).filter(c => !c.vulgar && !EXPLICIT.test(c.text) && c.text.toLowerCase() !== en.toLowerCase()).map(c => c.text).slice(0, 2);
   }
-  const ex = (tatoeba.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, en, t, id }) => ({ es, en, t, id }));
-  const mx = (films.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, t }) => ({ es, t }));
+  const ex = (tatoeba.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, CANDIDATES).map(({ es, en, t, id }) => ({ es, en, t, id }));
+  const mx = (films.get(x.w) || []).sort((a, b) => a.s - b.s).slice(0, CANDIDATES).map(({ es, t }) => ({ es, t }));
   return { r: x.r, w: x.w, pos, en, alt, d: x.dialect, notes, ...(reg && reg !== 'clean' ? { reg } : {}), ...(use ? { use } : {}), f: forms[x.w] || [], ex, mx };
 });
 const usable = out.filter(o => o.en).slice(0, 10000);
@@ -311,8 +314,8 @@ const usable = out.filter(o => o.en).slice(0, 10000);
     const rec = {
       r: x.id, w: x.w, pos: x.pos, en: x.en, alt: [], d: x.d, notes: x.d === 'MX' ? ['Mexican meaning'] : [],
       ...(x.reg ? { reg: x.reg } : {}), ...(x.use ? { use: x.use } : {}), ...(x.sp ? { sp: x.sp } : {}),
-      f: x.f, ex: ex.sort((a, b) => a.s - b.s).slice(0, 3).map(({ es, en, t, id }) => ({ es, en, t, id })),
-      mx: mx.sort((a, b) => a.s - b.s).slice(0, 3).map(({ s, ...m }) => m),
+      f: x.f, ex: ex.sort((a, b) => a.s - b.s).slice(0, CANDIDATES).map(({ es, en, t, id }) => ({ es, en, t, id })),
+      mx: mx.sort((a, b) => a.s - b.s).slice(0, CANDIDATES).map(({ s, ...m }) => m),
     };
     const at = x.after >= 99999 ? -1 : usable.findIndex(o => o.r < 20000 && o.r > x.after);
     usable.splice(at < 0 ? usable.length : at, 0, rec);
@@ -387,6 +390,9 @@ console.log(`phrases: ${phraseRecs.length} (${phraseRecs.filter(o => o.reg).leng
   usable.forEach((o, i) => { o.o = [i + 1, pN[i], pE[i], pA[i]]; delete o._stats; });
 }
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-fs.writeFileSync(OUT, JSON.stringify(usable));
+const split = splitExplicit(usable);
+fs.writeFileSync(OUT, JSON.stringify(split.words));
+fs.writeFileSync(path.join(path.dirname(OUT), 'words-explicit.json'), JSON.stringify(split.explicit));
+console.log(`split: ${split.words.length} ordinary words, ${split.explicit.words.length} vulgar words and slurs, ${Object.keys(split.explicit.patch).length} ordinary words with a fuller version in the explicit file`);
 console.log(`register: ${register.size} words, `+`words: ${usable.length} (incl. ${EXTRA_WORDS.length} extra slang) (dropped ${noGloss} with no English), with Tatoeba examples: ${usable.filter(o => o.ex.length).length}, with film lines: ${usable.filter(o => o.mx.length).length}`);
 console.log(`size: ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);

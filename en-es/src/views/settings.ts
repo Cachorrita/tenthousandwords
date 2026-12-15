@@ -1,6 +1,6 @@
 // Settings, voice choice, backup/restore and personal FSRS parameters.
 import { default_w } from 'ts-fsrs';
-import { db, settings, saveSettings, syncMyWords, DEFAULT_SETTINGS, VARIANTS, PACES, type Pace } from '../db';
+import { db, settings, saveSettings, applyExplicit, DEFAULT_SETTINGS, VARIANTS, PACES, type Pace } from '../db';
 import { makeScheduler } from '../srs';
 import { voicePicker } from './voices';
 import { exportBackup, requestPersistence } from '../backup';
@@ -35,6 +35,14 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
       paceHelp.textContent = PACES.find(p => p.id === v)!.help;
     },
   }, PACES.map(p => h('option', { value: p.id, selected: p.id === settings.pace }, p.label + (p.id === 'standard' ? ' (recommended)' : ''))));
+
+  // Vulgar words: the extra file is fetched here, the moment the box is ticked. If that fails, the box goes back.
+  const toggleExplicit = async (on: boolean) => {
+    try { await applyExplicit(on); await save({ includeVulgar: on }); }
+    catch { explicitBox.querySelector('input')!.checked = false; alert('Couldn’t download the vulgar words. Check your connection and try again.'); }
+  };
+  const explicitBox = check('Vulgar words and slurs', settings.includeVulgar, toggleExplicit,
+    'Off unless you switch it on. Adds the swear words and slurs you’ll hear in films and on the street, with notes on how strong they are and who they hurt, plus film lines that contain swearing. If you switch it off again, your progress on them is kept.');
 
   const retention = h('input', { type: 'range', min: 0.8, max: 0.97, step: 0.01, value: settings.retention });
   const retLabel = h('span', {}, `${Math.round(settings.retention * 100)}%`);
@@ -74,7 +82,7 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
         await db.cards.bulkPut(data.cards); await db.logs.bulkAdd(data.logs.map((l: { id?: number }) => { const { id: _id, ...rest } = l; return rest; }));
       });
       await saveSettings({ ...DEFAULT_SETTINGS, ...data.settings });
-      syncMyWords();   // the backup's own words
+      await applyExplicit(settings.includeVulgar);   // the backup's own words, and vulgar words if it had them on
       makeScheduler(); refresh();
     } catch (e) { alert(`Couldn't read that file: ${(e as Error).message}`); }
   });
@@ -101,9 +109,9 @@ export async function settingsView(root: HTMLElement, refresh: () => void) {
         h('small', { class: 'muted' }, 'Chance you remember a word when it comes back. Higher means more reviews. 90% is the usual sweet spot.')),
       settings.variant === 'es' ? null : check('Skip Spain-only words (vosotros, coche, vale…)', settings.skipSpain, v => save({ skipSpain: v })),
       settings.variant === 'mx' ? null : check('Skip Mexican-only words (güey, órale, ahorita…)', settings.skipMexico, v => save({ skipMexico: v })),
-      settings.variant === 'ar' ? null : check('Skip Rioplatense-only words (vos, che, boludo…)', settings.skipRio, v => save({ skipRio: v })),
+      settings.variant === 'ar' ? null : check('Skip Rioplatense-only words (vos, che, pibe…)', settings.skipRio, v => save({ skipRio: v })),
       h('small', { class: 'muted' }, 'Skipped regional words don’t come up as new words or in reviews. Your progress on them is kept if you turn a skip off again.'),
-      check('Include vulgar words and slurs', settings.includeVulgar, v => save({ includeVulgar: v }), 'Real Mexican speech is full of them: pinche, pendejo, chingar… Slurs are taught so you recognize them, with a note on who they hurt. Words with a double meaning (huevo, coger…) are always taught, with a warning.'),
+      explicitBox,
     ),
     h('div', { class: 'card form' },
       h('h3', {}, 'Exercises'),

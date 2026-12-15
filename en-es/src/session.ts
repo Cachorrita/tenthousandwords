@@ -42,7 +42,7 @@ export async function queuedWords() {
   if (!settings.queued.length) return { fresh, cards };
   const keep: number[] = [];
   for (const r of settings.queued) {
-    const w = byRank.get(r); if (!w) continue;
+    const w = byRank.get(r); if (!w) { keep.push(r); continue; }   // a vulgar word while they're switched off: it waits
     const rows = (await db.cards.where('rank').equals(r).toArray()).filter(c => !c.suspended && enabledType(c.type));
     const all = await db.cards.where('rank').equals(r).count();
     if (!all) fresh.push(w);

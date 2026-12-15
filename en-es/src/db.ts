@@ -33,7 +33,7 @@ export const VARIANTS: { id: Variant; flag: string; label: string; help: string 
   { id: 'neutral', flag: '🌎', label: 'Prioritize neutral Spanish', help: 'Words common across Mexico, Spain and Argentina come first. Regional words come later.' },
   { id: 'es', flag: '🇪🇸', label: 'Prioritize Spain Spanish', help: 'Spain’s everyday words (vale, coche, vosotros) move up.' },
   { id: 'mx', flag: '🇲🇽', label: 'Prioritize Mexican Spanish', help: 'Mexico’s everyday words (güey, ahorita, órale) move up.' },
-  { id: 'ar', flag: '🇦🇷', label: 'Prioritize Rioplatense Spanish (Argentina and Uruguay)', help: 'Vos, che, boludo, laburo and friends move up.' },
+  { id: 'ar', flag: '🇦🇷', label: 'Prioritize Rioplatense Spanish (Argentina and Uruguay)', help: 'Vos, che, pibe, laburo and friends move up.' },
 ];
 const VARIANT_INDEX: Record<Variant, number> = { mx: 0, neutral: 1, es: 2, ar: 3 };
 
@@ -103,7 +103,7 @@ export interface Settings {
   skipSpain: boolean;
   skipMexico: boolean;
   skipRio: boolean;
-  includeVulgar: boolean;
+  includeVulgar: boolean;  // vulgar words and slurs: off until you switch them on (see loadExplicit)
   types: Record<'listen' | 'produce' | 'cloze', boolean>;
   pace: Pace;             // how soon English → Spanish and fill-in-the-sentence cards unlock
   voiceURI: string;
@@ -120,7 +120,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, skipMexico: false, skipRio: false, includeVulgar: true,
+  newPerDay: 15, maxReviews: 200, retention: 0.9, variant: 'mx', skipSpain: true, skipMexico: false, skipRio: false, includeVulgar: false,
   types: { listen: true, produce: true, cloze: true }, pace: 'standard',
   voiceURI: '', mixVoices: [], regionVoices: true, rate: 0.95, autoplay: true, w: null, placementDone: false, queued: [], myWords: [],
   lastBackup: null, backupSnooze: null,
@@ -162,9 +162,30 @@ export const byEnglish = new Map<string, Word[]>();     // gloss -> words (to sp
 
 const glossKeys = (w: Word) => [w.en, ...w.alt].flatMap(g => g.split(/[;,/]\s*/)).map(g => g.trim().toLowerCase().replace(/^to /, '')).filter(Boolean);
 
+let core: Word[] = [];   // words.json as it came: no vulgar words, slurs or swearing in the examples
+
+async function getJson(file: string) {
+  const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`);
+  if (!res.ok) throw new Error(`${file}: ${res.status}`);
+  return res.json();
+}
+
 export async function loadWords() {
-  const res = await fetch(`${import.meta.env.BASE_URL}data/words.json`);
-  words = await res.json();
+  core = await getJson('words.json');
+  try { await applyExplicit(settings.includeVulgar); }
+  catch (e) { console.warn('Vulgar words could not be loaded, carrying on without them.', e); await applyExplicit(false); }
+}
+
+/**
+ * Vulgar words and slurs live in their own file, words-explicit.json (made by scripts/split-explicit.mjs).
+ * This is the only place that requests it, and only when the setting is on. Off: the words are dropped again.
+ * Progress on them is kept; their cards wait until the setting is back on.
+ */
+export async function applyExplicit(on: boolean) {
+  if (on) {
+    const extra: { words: Word[]; patch: Record<number, Partial<Word>> } = await getJson('words-explicit.json');
+    words = [...core.map(w => extra.patch[w.r] ? { ...w, ...extra.patch[w.r] } : w), ...extra.words];
+  } else words = core;
   syncMyWords();
 }
 

@@ -1,0 +1,7 @@
+# Only takes effect once the site is at the root of its own domain.
+# Google's AdSense crawler ignores "*", so it is named too.
+User-agent: *
+Disallow: /en-es/data/words-explicit.json
+
+User-agent: Mediapartners-Google
+Disallow: /en-es/data/words-explicit.json

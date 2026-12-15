@@ -75,6 +75,7 @@ const EN_FIX = new Map([
   ["en paz", "in peace; alone"],
   ["cómo no", "of course, sure"],
   ["a menudo", "often"],
+  ['a sí mismo', 'to himself, to itself'],
   ['qué me dices', "you don't say!, really?"],
   ['hacerse pis', 'to need to pee; to wet oneself'],
 ]);
@@ -190,7 +191,7 @@ export function buildPhrases({ read, SRC, formToLemma, register, dictGloss }) {
 
   // ---------- register: from the dictionary's notes and the hand-checked words inside the phrase ----------
   // swear phrases built from words that are only sometimes rude (hostia = communion wafer)
-  const VULGAR = new Set(['la hostia', 'de la hostia', 'qué hostia', 'hostia puta']);
+  const VULGAR = new Set(['de huevos', 'la hostia', 'de la hostia', 'qué hostia', 'hostia puta']);
   const registerOf = p => {
     if (VULGAR.has(p.w)) return 'vulgar';
     const groups = new Set();
@@ -215,9 +216,9 @@ export function buildPhrases({ read, SRC, formToLemma, register, dictGloss }) {
     // film lines: the phrase's own country first, then Mexico
     const prefer = d === 'ES' ? 'Spain' : d === 'AR' ? 'Argentina' : 'Mexico';
     const fl = films[k].sort((x, y) => (x.c === prefer ? 0 : 1) - (y.c === prefer ? 0 : 1) || x.s - y.s);
-    const mx = []; for (const l of fl) if (!mx.some(m => m.es === l.es) && mx.length < 3) mx.push({ es: l.es, t: l.t, ...(l.c === 'Argentina' ? { c: 'AR' } : l.c === 'Spain' ? { c: 'ES' } : {}) });
-    const exs = ex[k].sort((x, y) => x.s - y.s).slice(0, 3).map(({ s, ...e }) => e);
-    const forms = [...new Set([...exs, ...mx].map(e => e.t.toLowerCase()).filter(t => t !== p.w))].slice(0, 10);
+    const mx = []; for (const l of fl) if (!mx.some(m => m.es === l.es) && mx.length < 12) mx.push({ es: l.es, t: l.t, ...(l.c === 'Argentina' ? { c: 'AR' } : l.c === 'Spain' ? { c: 'ES' } : {}) });
+    const exs = ex[k].sort((x, y) => x.s - y.s).slice(0, 12).map(({ s, ...e }) => e);
+    const forms = [...new Set([...exs.slice(0, 3), ...mx.slice(0, 3)].map(e => e.t.toLowerCase()).filter(t => t !== p.w))].slice(0, 10);
     const reg = registerOf(p);
     const R = {}, D = {}, N = {};
     for (const cc of C) { R[cc] = pm(c[cc], totals[cc]); N[cc] = c.docs[cc]; D[cc] = N[cc] / Math.max(1, ndocs[cc]); }
